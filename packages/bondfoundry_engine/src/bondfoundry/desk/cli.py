@@ -129,20 +129,24 @@ def run_batch(
     else:
         df = pd.read_csv(positions, dtype={"isin": str})
     out: list[dict[str, Any]] = []
+    markets: dict[str, tuple[MarketInput, analytics.BatchMarket]] = {}
     for raw in df.to_dict(orient="records"):
         rec: dict[str, Any] = {"isin": raw.get("isin")}
         try:
             terms, notional = _row_terms(raw)
-            if flat_yield_pct is not None:
-                market = MarketInput(flat_yield_pct=flat_yield_pct)
-            else:
-                assert curves is not None
-                nodes = curves.get(terms.currency.upper())
-                if not nodes:
-                    raise ValueError(f"no {terms.currency} curve in the curve file")
-                market = MarketInput(curve=nodes)
-            p = analytics.price(terms, market, valuation_date)
-            r = analytics.risk(terms, market, valuation_date, notional)
+            currency = terms.currency.upper()
+            if currency not in markets:
+                if flat_yield_pct is not None:
+                    market = MarketInput(flat_yield_pct=flat_yield_pct)
+                else:
+                    assert curves is not None
+                    nodes = curves.get(currency)
+                    if not nodes:
+                        raise ValueError(f"no {terms.currency} curve in the curve file")
+                    market = MarketInput(curve=nodes)
+                markets[currency] = market, analytics.BatchMarket(market, valuation_date, currency)
+            market, batch = markets[currency]
+            p, r = batch.price_and_risk(terms, notional)
             rec.update(
                 currency=terms.currency,
                 coupon_pct=str(terms.coupon_pct),

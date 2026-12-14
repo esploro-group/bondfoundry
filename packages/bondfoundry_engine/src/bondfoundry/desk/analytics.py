@@ -31,15 +31,17 @@ Model notes (also surfaced in every result under ``model``):
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date, timedelta
 from decimal import Decimal
+from functools import lru_cache
 from typing import Any, Literal
 
-from dateutil.relativedelta import relativedelta
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from ..domain.entities import CurvePoint, ScenarioShift, YieldCurve
+from ..domain.entities import CurvePoint, PricingResult, ScenarioShift, YieldCurve
 from ..engines import BondPricingEngine, BondRiskEngine, CashflowEngine
+from ..engines.cashflow import coupon_schedule
 from ..models.instrument import (
     CouponFrequency,
     DayCountConvention,
@@ -160,11 +162,8 @@ def default_settlement(valuation_date: date) -> date:
 
 
 def _default_issue_date(terms: BondTerms, on_or_before: date) -> date:
-    months = _FREQ_MONTHS[terms.frequency]
-    d = terms.maturity_date
-    while d > on_or_before:
-        d = d - relativedelta(months=months)
-    return d
+    issue, _ = coupon_schedule(terms.maturity_date, on_or_before, _FREQ_MONTHS[terms.frequency])
+    return issue
 
 
 def build_instrument(terms: BondTerms, valuation_date: date) -> Instrument:
@@ -223,7 +222,16 @@ def price(
     curve = build_curve(market, valuation_date, terms.currency)
     settle = settlement_date or default_settlement(valuation_date)
     res = _pricing_engine.price_bond(inst, curve, valuation_date, settlement_date=settle)
-    out: dict[str, Any] = {
+    out = _price_result(terms, valuation_date, settle, res)
+    if quantlib_cross_check:
+        out["quantlib"] = _quantlib_price(terms, market, valuation_date)
+    return out
+
+
+def _price_result(
+    terms: BondTerms, valuation_date: date, settle: date, res: PricingResult
+) -> dict[str, Any]:
+    return {
         "isin": terms.isin,
         "currency": terms.currency.upper(),
         "valuation_date": valuation_date.isoformat(),
@@ -234,9 +242,6 @@ def price(
         "ytm_pct": _q(res.yield_to_maturity * 100) if res.yield_to_maturity is not None else None,
         "model": MODEL_DESCRIPTION,
     }
-    if quantlib_cross_check:
-        out["quantlib"] = _quantlib_price(terms, market, valuation_date)
-    return out
 
 
 def _quantlib_price(terms: BondTerms, market: MarketInput, valuation_date: date) -> dict[str, Any]:
@@ -318,10 +323,56 @@ class _Valuer:
             terms.model_copy(update={"face_value": _REF_FACE}), valuation_date
         )
         self.settle = default_settlement(valuation_date)
-        self.flows = _cashflow_engine.generate_cashflows(self.inst, self.settle)
+        flows = _cashflow_engine.generate_cashflows(self.inst, self.settle)
+        self.schedule = _pricing_engine._schedule(flows, self.settle, self.inst)
 
     def pv(self, curve: YieldCurve) -> Decimal:
-        return _pricing_engine._calculate_present_value(self.flows, curve, self.settle, self.inst)
+        return self.discounted_pv(curve.discount_factor)
+
+    def discounted_pv(self, discount: Callable[[Decimal], Decimal]) -> Decimal:
+        return _pricing_engine._discount_schedule(self.schedule, discount)
+
+
+def _cached_discounts(curve: YieldCurve) -> Callable[[Decimal], Decimal]:
+    @lru_cache(maxsize=16384)
+    def discount(term: Decimal) -> Decimal:
+        # Decimal exp(-t ln(1+r)) avoids a general fractional power on each
+        # cache miss. Preserve direct integer powers and invalid-base handling.
+        base = 1 + curve.get_rate(term)
+        if base <= 0 or term == term.to_integral_value():
+            return Decimal(1) / base**term
+        return (-term * base.ln()).exp()
+
+    return discount
+
+
+class BatchMarket:
+    """One currency's discount factors, scoped to a single run_batch invocation."""
+
+    def __init__(self, market: MarketInput, valuation_date: date, currency: str) -> None:
+        self.valuation_date = valuation_date
+        curve = build_curve(market, valuation_date, currency)
+        self.base = _cached_discounts(curve)
+        self.up = _cached_discounts(_shift(curve, _BP))
+        self.down = _cached_discounts(_shift(curve, -_BP))
+
+    def price_and_risk(
+        self, terms: BondTerms, notional: Decimal
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        # Quote and reference face have independently rounded coupon amounts.
+        # Share the dates and discounts, not the rounded cash amounts.
+        inst = build_instrument(terms, self.valuation_date)
+        v = _Valuer(terms, self.valuation_date)
+        result = _pricing_engine._price_bond(inst, self.base, self.valuation_date, v.settle)
+        return _price_result(terms, self.valuation_date, v.settle, result), _risk_result(
+            terms,
+            self.valuation_date,
+            notional,
+            v.discounted_pv(self.base),
+            v.discounted_pv(self.up),
+            v.discounted_pv(self.down),
+            None,
+        )
 
 
 def risk(
@@ -337,9 +388,6 @@ def risk(
     pv0 = v.pv(curve)
     pv_up, pv_dn = v.pv(_shift(curve, _BP)), v.pv(_shift(curve, -_BP))
     scale = notional / _REF_FACE
-    dv01 = (pv_dn - pv_up) / 2 * scale
-    duration = (pv_dn - pv_up) / (2 * pv0 * _BP)
-    convexity = (pv_up + pv_dn - 2 * pv0) / (pv0 * _BP * _BP)
     krds = None
     if include_key_rate_durations:
         krds = []
@@ -353,6 +401,22 @@ def risk(
                     "dv01": _q((dn - up) / 2 * scale, "0.01"),
                 }
             )
+    return _risk_result(terms, valuation_date, notional, pv0, pv_up, pv_dn, krds)
+
+
+def _risk_result(
+    terms: BondTerms,
+    valuation_date: date,
+    notional: Decimal,
+    pv0: Decimal,
+    pv_up: Decimal,
+    pv_dn: Decimal,
+    krds: list[dict[str, str | None]] | None,
+) -> dict[str, Any]:
+    scale = notional / _REF_FACE
+    dv01 = (pv_dn - pv_up) / 2 * scale
+    duration = (pv_dn - pv_up) / (2 * pv0 * _BP)
+    convexity = (pv_up + pv_dn - 2 * pv0) / (pv0 * _BP * _BP)
     return {
         "isin": terms.isin,
         "currency": terms.currency.upper(),

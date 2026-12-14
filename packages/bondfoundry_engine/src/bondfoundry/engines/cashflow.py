@@ -1,9 +1,9 @@
 """Cashflow generation engine for fixed-income instruments."""
 
+from calendar import monthrange
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
-
-from dateutil.relativedelta import relativedelta
+from functools import lru_cache
 
 from ..domain.entities import Cashflow, CashflowType
 from ..models.instrument import (
@@ -12,6 +12,27 @@ from ..models.instrument import (
     Instrument,
     InstrumentType,
 )
+
+
+@lru_cache(maxsize=128)
+def coupon_schedule(maturity: date, start: date, months: int) -> tuple[date, tuple[date, ...]]:
+    """Last regular date at/before start and subsequent payments, oldest first.
+
+    Only cache immutable calendar inputs, never instruments or cash amounts. Step
+    backwards one period at a time to retain relativedelta's month-end clipping.
+    """
+    if months <= 0:
+        raise ValueError("coupon period must be positive")
+    dates = []
+    current = maturity
+    while current > start:
+        dates.append(current)
+        year, month = divmod(current.year * 12 + current.month - 1 - months, 12)
+        day = current.day
+        if day > 28:
+            day = min(day, monthrange(year, month + 1)[1])
+        current = date(year, month + 1, day)
+    return current, tuple(reversed(dates))
 
 
 class CashflowEngine:
@@ -214,16 +235,9 @@ class CashflowEngine:
         Returns:
             List of coupon payment dates
         """
-        dates: list[date] = []
         months = self.FREQUENCY_MONTHS.get(instrument.frequency, 12)
-
-        # Start from maturity and work backwards
-        current = instrument.maturity_date
-        while current > instrument.issue_date:
-            dates.append(current)
-            current = current - relativedelta(months=months)
-
-        return sorted(dates)
+        _, payments = coupon_schedule(instrument.maturity_date, instrument.issue_date, months)
+        return list(payments)
 
     def _calculate_coupon_amount(
         self,

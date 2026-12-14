@@ -81,6 +81,16 @@ parallel DV01, duration and convexity (no ladder or key rates). Use `--seed` to 
 the book, or `--positions 200 --save-book book.csv` to reproduce the regression input
 with the default seed (30). A row error or missing yield fails the benchmark.
 
+The batch is serial. Each currency has its own bounded discount caches for the
+base curve and both parallel shifts, discarded after the run. Fractional discounts
+use Decimal `exp(-t * ln(1+r))`. Coupon amounts are rounded separately at the
+quoted and risk reference faces. Only trial discount powers inside the yield
+solver use floats; the solver accumulates PV and slope in Decimal and recomputes
+PV with Decimal powers near half ticks. PV and yield retain their original
+0.0001 rounding (yield as a fraction, not a percent). This is a printed-output
+regression check on the fixed book, not a guarantee of identical intermediate
+values or rounding for every possible input.
+
 ## Database migrations
 
 ```sh
