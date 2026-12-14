@@ -6,7 +6,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -51,7 +51,7 @@ services:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-bondfoundry}
       BONDFOUNDRY_POLICY_FILE: /app/config/policy.yaml
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./config:/app/config:ro
 
@@ -70,7 +70,7 @@ services:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-bondfoundry}
       BONDFOUNDRY_POLICY_FILE: /app/config/policy.yaml
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
     volumes:
       - ./config:/app/config:ro
 
@@ -87,7 +87,7 @@ services:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-bondfoundry}
       BONDFOUNDRY_FASTWORKER_CONTROL_PLANE: tcp://0.0.0.0:6000
     ports:
-      - "6000:6000"
+      - "127.0.0.1:6000:6000"
 
   worker:
     image: ghcr.io/esploro-group/bondfoundry-engine:${BONDFOUNDRY_TAG:-dev}
@@ -117,7 +117,7 @@ services:
       BONDFOUNDRY_ENGINE_MCP_URL: http://engine-mcp:8001/mcp
       BONDFOUNDRY_POLICY_FILE: /app/config/policy.yaml
     ports:
-      - "9000:9000"
+      - "127.0.0.1:9000:9000"
     volumes:
       - ./config:/app/config:ro
       - ./data:/app/data
@@ -130,14 +130,14 @@ services:
     depends_on:
       - agent
     ports:
-      - "5173:80"
+      - "127.0.0.1:5173:80"
 
   jaeger:
     image: jaegertracing/all-in-one:1.62
     profiles: ["otel"]
     ports:
-      - "16686:16686"  # UI
-      - "4318:4318"    # OTLP HTTP receiver
+      - "127.0.0.1:16686:16686"  # UI
+      - "127.0.0.1:4318:4318"    # OTLP HTTP receiver
     environment:
       COLLECTOR_OTLP_ENABLED: "true"
 
@@ -171,7 +171,7 @@ services:
       BONDFOUNDRY_FIX_PORT: "9876"
       BONDFOUNDRY_FIX_SESSIONS: /app/config/fix-sessions.yaml
     ports:
-      - "9876:9876"
+      - "127.0.0.1:9876:9876"
     volumes:
       - ./config:/app/config:ro
 
