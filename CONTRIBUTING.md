@@ -71,6 +71,16 @@ DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55432/postgres uv run pyte
 Generated files have their own targets, and CI fails if they drift:
 `make finos-render` (FINOS mapping docs) and `make eval-render` (eval batteries).
 
+## Benchmark book risk
+
+Run `uv run python scripts/bench/batch_risk.py --positions 1000` on both revisions
+on the same machine. The script reports wall time and positions/second for `run_batch`,
+including CSV input but excluding book generation and curve loading. It prices synthetic
+USD fixed-rate positions maturing in 2026–2054 on the 2024-12-16 demo curve, with
+parallel DV01, duration and convexity (no ladder or key rates). Use `--seed` to vary
+the book, or `--positions 200 --save-book book.csv` to reproduce the regression input
+with the default seed (30). A row error or missing yield fails the benchmark.
+
 ## Database migrations
 
 ```sh
