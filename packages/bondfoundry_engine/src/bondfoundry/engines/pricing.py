@@ -264,28 +264,30 @@ class BondPricingEngine:
             accrued = self.cashflow_engine.calculate_accrued_interest(instrument, settlement_date)
         target_dirty = clean_price * instrument.face_value / Decimal("100") + accrued
 
-        trials = [(term, float(term), amount) for term, amount in schedule]
+        # Adjacent payments often have the same time gap. Discount each gap
+        # once per trial and accumulate factors in payment order, including
+        # a zero gap for principal paid with the last coupon.
+        previous = Decimal(0)
+        intervals = []
+        for term, amount in schedule:
+            intervals.append((term - previous, term, amount))
+            previous = term
+
         quantum = Decimal("0.0001")
         for _ in range(max_iterations):
-            # Only the trial discount powers use binary arithmetic. Reuse each
-            # discounted amount in dPV/dy = -sum(t * PV_t) / (1 + y).
             base = 1 + ytm
-            trial = float(base)
+            log_discount = -base.ln()
+            factors: dict[Decimal, Decimal] = {Decimal(0): Decimal(1)}
+            discount = Decimal(1)
             pv = dpv = Decimal(0)
-            for term, years, amount in trials:
-                discounted = amount * Decimal.from_float(trial**-years)
+            for gap, term, amount in intervals:
+                if gap not in factors:
+                    factors[gap] = (gap * log_discount).exp()
+                discount *= factors[gap]
+                discounted = amount * discount
                 pv += discounted
                 dpv -= term * discounted
-            # Near a half tick binary rounding could change the Newton step.
-            # Re-evaluate these trials with Decimal powers before rounding.
             rounded = pv.quantize(quantum, rounding=ROUND_HALF_UP)
-            if quantum / 2 - abs(pv - rounded) <= abs(pv) * Decimal("1e-12"):
-                pv = dpv = Decimal(0)
-                for term, amount in schedule:
-                    discounted = amount * (1 / base**term)
-                    pv += discounted
-                    dpv -= term * discounted
-                rounded = pv.quantize(quantum, rounding=ROUND_HALF_UP)
             dpv /= base
             if abs(dpv) < quantum:
                 break

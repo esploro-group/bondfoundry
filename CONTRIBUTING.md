@@ -84,10 +84,13 @@ with the default seed (30). A row error or missing yield fails the benchmark.
 The batch is serial. Each currency has its own bounded discount caches for the
 base curve and both parallel shifts, discarded after the run. Fractional discounts
 use Decimal `exp(-t * ln(1+r))`. Coupon amounts are rounded separately at the
-quoted and risk reference faces. Only trial discount powers inside the yield
-solver use floats; the solver accumulates PV and slope in Decimal and recomputes
-PV with Decimal powers near half ticks. PV and yield retain their original
-0.0001 rounding (yield as a fraction, not a percent). This is a printed-output
+quoted and risk reference faces. The Newton solver stays entirely in
+Decimal: each trial reuses discount factors for equal gaps between payments
+and sums PV and slope together. It still checks the rounded PV against the
+dirty target (tolerance 0.00001, at most 100 iterations). PV and yield retain
+their original 0.0001 rounding (yield as a fraction, not a percent). Curve PVs
+and bumps use the curve, not the rounded output yield; accrual uses coupon
+dates. This is a printed-output
 regression check on the fixed book, not a guarantee of identical intermediate
 values or rounding for every possible input.
 

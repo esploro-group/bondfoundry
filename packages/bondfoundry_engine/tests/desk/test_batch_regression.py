@@ -87,3 +87,14 @@ def test_discounts_are_local_to_currency_and_batch(tmp_path: Path) -> None:
                 assert row[key] == quoted[key]
             for key in ("market_value", "dv01", "modified_duration", "convexity"):
                 assert row[key] == risk[key]
+
+
+def test_batch_edge_cases_match_main(tmp_path: Path) -> None:
+    # One day from settlement to maturity, zero coupon and deep discount.
+    valuation = date(2024, 12, 16)
+    curves = load_curves(FIXTURES.parents[3] / "examples/data/demo_curves.csv", valuation)
+    rows = run_batch(FIXTURES / "batch_edges.csv", valuation, curves, None)
+    assert len(rows) == 3 and all(row["error"] is None for row in rows)
+    out = tmp_path / "edges.csv"
+    write_rows(rows, out, valuation)
+    assert out.read_bytes() == (FIXTURES / "batch_edges_expected.csv").read_bytes()

@@ -3,7 +3,6 @@
 from calendar import monthrange
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
-from functools import lru_cache
 
 from ..domain.entities import Cashflow, CashflowType
 from ..models.instrument import (
@@ -14,12 +13,10 @@ from ..models.instrument import (
 )
 
 
-@lru_cache(maxsize=128)
 def coupon_schedule(maturity: date, start: date, months: int) -> tuple[date, tuple[date, ...]]:
     """Last regular date at/before start and subsequent payments, oldest first.
 
-    Only cache immutable calendar inputs, never instruments or cash amounts. Step
-    backwards one period at a time to retain relativedelta's month-end clipping.
+    Step backwards one period at a time to retain relativedelta's month-end clipping.
     """
     if months <= 0:
         raise ValueError("coupon period must be positive")
