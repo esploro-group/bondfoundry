@@ -35,7 +35,7 @@ GOVERNED_TOOL_DOCS: dict[str, tuple[str, str]] = {
     ),
     "calculate_risk": (
         "Risk for a book instrument",
-        "DV01, modified duration, convexity, spread DV01 and optional key-rate durations for an "
+        "DV01, modified duration, convexity, CS01 and optional key-rate durations for an "
         "instrument in the book. `position_size` is in bonds (units of face value).",
     ),
     "run_scenario": (

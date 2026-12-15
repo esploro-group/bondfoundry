@@ -147,6 +147,44 @@ def build_desk_app(
         return analytics.yield_from_price(bond, clean_price, valuation_date, settlement_date)
 
     @mcp.tool(
+        name="bond_spreads",
+        title="Bond spreads from clean price",
+        annotations=READ_ONLY,
+        description=(
+            "G- and Z-spread in bp over the supplied government curve or flat yield; "
+            "I-spread only with swap_market. G and I use interpolated rates at maturity. "
+            "Supply annual rates in percent on the bond's day count for both curves."
+        ),
+    )
+    def bond_spreads(
+        bond: BondTerms,
+        clean_price: Annotated[Decimal, Field(gt=0, description="Clean price per 100 face.")],
+        valuation_date: ValuationDate,
+        curve: CurveArg = None,
+        flat_yield_pct: FlatYieldArg = None,
+        curve_name: str | None = None,
+        source: str | None = None,
+        curve_date: date | None = None,
+        swap_market: MarketInput | None = None,
+        settlement_date: Annotated[date | None, Field(description="Default T+2 weekdays.")] = None,
+    ) -> dict[str, Any]:
+        market = MarketInput(
+            curve=curve,
+            flat_yield_pct=flat_yield_pct,
+            curve_name=curve_name,
+            source=source,
+            curve_date=curve_date,
+        )
+        return analytics.spreads(
+            bond,
+            market,
+            valuation_date,
+            clean_price,
+            swap_market=swap_market,
+            settlement_date=settlement_date,
+        )
+
+    @mcp.tool(
         name="bond_risk",
         title="Bond risk (DV01, CS01, duration, convexity, KRDs)",
         annotations=READ_ONLY,

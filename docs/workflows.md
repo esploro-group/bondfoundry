@@ -355,6 +355,24 @@ For a fixed-rate or zero-coupon bullet, pass `spreads` a clean price per 100.
 The desk adds accrued interest at settlement and solves for the annual yield
 and Z-spread using the same remaining cash flows. All spreads are in basis points.
 
+```bash
+uv run bondfoundry-desk spreads --coupon 4.25 --maturity 2033-11-15 --clean-price 98.50 \
+  --curves examples/data/demo_curves.csv --valuation-date 2024-12-16 --json
+```
+
+This example returns `g_spread_bp` 31.5580 and `z_spread_bp` 30.2412.
+Add `--swap-curves` with a second CSV in either supported curve layout for
+I-spread. The CLI reports the file name and, for dated curves, the latest
+observation on or before valuation for the bond currency. A flat yield in
+percent (`--flat-yield`) can stand in for the benchmark.
+
+The desk MCP tool `bond_spreads` takes the same `bond`, `valuation_date` and
+`curve` or `flat_yield_pct` inputs as `price_bond`, plus `clean_price`.
+Set `curve_name`, `source` and `curve_date` to identify the benchmark.
+Optional `swap_market` accepts the same curve inputs and labels, for example
+`{"curve_name": "USD swaps", "flat_yield_pct": 4.5}`. Unknown observation
+dates are null, not inferred from the valuation date.
+
 - **G-spread** subtracts the supplied benchmark rate from the yield. The desk
   uses the settlement-to-maturity tenor (`benchmark_tenor_years`), interpolating
   linearly between rates and holding the endpoint rate flat outside the curve.

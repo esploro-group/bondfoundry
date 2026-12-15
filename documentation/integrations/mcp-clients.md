@@ -6,7 +6,7 @@ description: Connect Claude Code, Claude Desktop, Cursor and VS Code to the Bond
 
 `bondfoundry-mcp` runs in two modes:
 
-- **`desk`**: 13 read-only tools (bond pricing, yield, risk, cashflows, curve scenarios,
+- **`desk`**: 14 read-only tools (bond pricing, yield, spreads, risk, cashflows, curve scenarios,
   policy-gate dry runs, FINOS AIGF lookups, audit-chain verification, FIX 4.4
   validation), 4 resources and 3 prompts. Stateless: no database, no API keys. This is
   the mode for desktop and IDE clients.

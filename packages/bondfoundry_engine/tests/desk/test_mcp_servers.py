@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,7 @@ DESK_TOOLS = {
     "price_bond",
     "yield_from_price",
     "bond_risk",
+    "bond_spreads",
     "bond_cashflows",
     "run_scenario",
     "run_shift_ladder",
@@ -64,6 +66,81 @@ async def test_desk_price_bond_structured_result(desk) -> None:
     assert out is not None
     assert out["settlement_date"] == "2025-06-04"
     assert abs(float(out["ytm_pct"]) - 4.40) < 0.01
+
+
+async def test_desk_spreads_match_cli(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], desk
+) -> None:
+    from bondfoundry.desk.cli import main
+
+    swaps = tmp_path / "swaps.csv"
+    swaps.write_text("currency,tenor_years,rate_pct\nUSD,1,4.5\nUSD,10,4.5\n")
+    main(
+        [
+            "spreads",
+            "--coupon",
+            "4.25",
+            "--maturity",
+            "2033-11-15",
+            "--clean-price",
+            "98.50",
+            "--valuation-date",
+            "2024-12-16",
+            "--flat-yield",
+            "4",
+            "--swap-curves",
+            str(swaps),
+            "--json",
+        ]
+    )
+    cli = json.loads(capsys.readouterr().out)
+    assert cli["swap_benchmark"]["source"] == "swaps.csv"
+    assert cli["swap_benchmark"]["date"] is None
+    assert Decimal(cli["g_spread_bp"]) - Decimal(cli["i_spread_bp"]) == 50
+    async with create_connected_server_and_client_session(desk) as client:
+        result = await client.call_tool(
+            "bond_spreads",
+            {
+                "bond": BOND,
+                "valuation_date": "2024-12-16",
+                "clean_price": "98.50",
+                "flat_yield_pct": 4,
+                "curve_name": "USD government",
+                "swap_market": {"flat_yield_pct": 4.5, "curve_name": "USD swaps"},
+            },
+        )
+    assert not result.isError
+    out = result.structuredContent
+    assert out is not None
+    assert out["benchmark"]["name"] == "USD government"
+    assert out["swap_benchmark"]["name"] == "USD swaps"
+    for key in ("g_spread_bp", "i_spread_bp", "z_spread_bp", "rate_basis"):
+        assert out[key] == cli[key]
+
+
+def test_spreads_cli_dated_benchmark(capsys: pytest.CaptureFixture[str]) -> None:
+    from bondfoundry.desk.cli import main
+
+    main(
+        [
+            "spreads",
+            "--coupon",
+            "4.25",
+            "--maturity",
+            "2033-11-15",
+            "--clean-price",
+            "98.50",
+            "--valuation-date",
+            "2024-12-17",
+            "--curves",
+            str(REPO_ROOT / "examples/data/demo_curves.csv"),
+            "--json",
+        ]
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["benchmark"]["date"] == "2024-12-16"
+    assert result["benchmark"]["source"] == "demo_curves.csv"
+    assert "i_spread_bp" not in result
 
 
 async def test_desk_rejects_bad_input_as_tool_error(desk) -> None:

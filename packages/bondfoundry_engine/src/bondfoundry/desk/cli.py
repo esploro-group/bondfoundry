@@ -21,7 +21,7 @@ import json
 import sys
 from collections.abc import Sequence
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
@@ -56,8 +56,15 @@ def load_curves(path: Path, valuation_date: date) -> dict[str, list[CurveNode]]:
       layout, rates as decimals); the latest date on or before the valuation
       date is used per currency.
     """
+    return {ccy: nodes for ccy, (nodes, _) in _dated_curves(path, valuation_date).items()}
+
+
+def _dated_curves(
+    path: Path, valuation_date: date
+) -> dict[str, tuple[list[CurveNode], date | None]]:
     import pandas as pd
 
+    dated = False
     df = pd.read_csv(path)
     cols = set(df.columns)
     if {"tenor_years", "rate_pct"} <= cols:
@@ -65,6 +72,7 @@ def load_curves(path: Path, valuation_date: date) -> dict[str, list[CurveNode]]:
             df["currency"] = "USD"
         df = df.rename(columns={"tenor_years": "t", "rate_pct": "r"})
     elif {"date", "currency", "term", "rate"} <= cols:
+        dated = True
         df["date"] = pd.to_datetime(df["date"]).dt.date
         df = df[df["date"] <= valuation_date]
         if df.empty:
@@ -77,12 +85,13 @@ def load_curves(path: Path, valuation_date: date) -> dict[str, list[CurveNode]]:
         raise SystemExit(
             f"{path}: expected columns currency,tenor_years,rate_pct or date,currency,term,rate"
         )
-    curves: dict[str, list[CurveNode]] = {}
+    curves: dict[str, tuple[list[CurveNode], date | None]] = {}
     for ccy, grp in df.groupby("currency"):
-        curves[str(ccy).upper()] = [
+        nodes = [
             CurveNode(tenor_years=Decimal(str(t)), rate_pct=Decimal(str(round(float(r), 6))))
             for t, r in zip(grp["t"], grp["r"], strict=True)
         ]
+        curves[str(ccy).upper()] = nodes, grp["date"].iloc[0] if dated else None
     return curves
 
 
@@ -247,13 +256,18 @@ def _market_from_args(args: argparse.Namespace, valuation_date: date, currency: 
         return MarketInput(flat_yield_pct=Decimal(args.flat_yield))
     if args.curves is None:
         raise SystemExit("pass --flat-yield or --curves")
-    nodes = load_curves(Path(args.curves), valuation_date).get(currency.upper())
-    if not nodes:
-        raise SystemExit(f"no {currency} curve in {args.curves}")
-    return MarketInput(curve=nodes)
+    return _file_market(Path(args.curves), valuation_date, currency)
 
 
-def cmd_price(args: argparse.Namespace) -> None:
+def _file_market(path: Path, valuation_date: date, currency: str) -> MarketInput:
+    entry = _dated_curves(path, valuation_date).get(currency.upper())
+    if entry is None:
+        raise SystemExit(f"no {currency} curve in {path}")
+    nodes, observed = entry
+    return MarketInput(curve=nodes, source=path.name, curve_date=observed)
+
+
+def _single_bond(args: argparse.Namespace) -> tuple[BondTerms, MarketInput, date]:
     vd = date.fromisoformat(args.valuation_date) if args.valuation_date else date.today()
     terms = BondTerms(
         coupon_pct=Decimal(args.coupon),
@@ -265,6 +279,28 @@ def cmd_price(args: argparse.Namespace) -> None:
         isin=args.isin,
     )
     market = _market_from_args(args, vd, terms.currency)
+    return terms, market, vd
+
+
+def cmd_spreads(args: argparse.Namespace) -> None:
+    terms, market, vd = _single_bond(args)
+    swaps = _file_market(args.swap_curves, vd, terms.currency) if args.swap_curves else None
+    try:
+        clean = Decimal(args.clean_price)
+    except InvalidOperation as exc:
+        raise SystemExit("--clean-price must be a number") from exc
+    try:
+        result = analytics.spreads(terms, market, vd, clean, swap_market=swaps)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    if args.json:
+        print(json.dumps(result, indent=2))
+    else:
+        _print_kv("Bond spreads (bp)", result)
+
+
+def cmd_price(args: argparse.Namespace) -> None:
+    terms, market, vd = _single_bond(args)
     notional = Decimal(args.notional)
     p = analytics.price(terms, market, vd, quantlib_cross_check=args.quantlib)
     r = analytics.risk(terms, market, vd, notional, include_key_rate_durations=args.krd)
@@ -284,6 +320,7 @@ def cmd_price(args: argparse.Namespace) -> None:
             "ytm_pct": p["ytm_pct"],
             f"market_value ({terms.currency})": r["market_value"],
             f"dv01 ({terms.currency}/bp)": r["dv01"],
+            f"spread_dv01 ({terms.currency}/bp)": r["spread_dv01"],
             "modified_duration": r["modified_duration"],
             "convexity": r["convexity"],
             **({"quantlib": p["quantlib"]} if args.quantlib else {}),
@@ -376,7 +413,7 @@ def cmd_fix(args: argparse.Namespace) -> None:
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="bondfoundry-desk",
-        description="BondFoundry desk analytics: price, risk, batch export, policy dry-runs, FIX.",
+        description="BondFoundry desk analytics: price, spreads, risk, batch export, policy dry-runs, FIX.",
     )
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -388,29 +425,40 @@ def _parser() -> argparse.ArgumentParser:
         )
         sp.add_argument("--valuation-date", help="YYYY-MM-DD (default: today)")
 
+    def bond_flags(sp: argparse.ArgumentParser) -> None:
+        sp.add_argument("--coupon", required=True, help="Coupon in percent, e.g. 4.25")
+        sp.add_argument("--maturity", required=True, help="YYYY-MM-DD")
+        sp.add_argument("--issue", help="Issue / accrual start date (optional)")
+        sp.add_argument(
+            "--frequency",
+            default="semiannual",
+            choices=["annual", "semiannual", "quarterly", "monthly"],
+        )
+        sp.add_argument(
+            "--day-count",
+            default="ACT/ACT",
+            choices=["ACT/ACT", "ACT/360", "ACT/365", "30/360", "30E/360"],
+        )
+        sp.add_argument("--currency", default="USD")
+        sp.add_argument("--isin")
+        sp.add_argument("--json", action="store_true")
+        market_flags(sp)
+
     sp = sub.add_parser("price", help="Price + risk one bond")
-    sp.add_argument("--coupon", required=True, help="Coupon in percent, e.g. 4.25")
-    sp.add_argument("--maturity", required=True, help="YYYY-MM-DD")
-    sp.add_argument("--issue", help="Issue / accrual start date (optional)")
-    sp.add_argument(
-        "--frequency",
-        default="semiannual",
-        choices=["annual", "semiannual", "quarterly", "monthly"],
-    )
-    sp.add_argument(
-        "--day-count",
-        default="ACT/ACT",
-        choices=["ACT/ACT", "ACT/360", "ACT/365", "30/360", "30E/360"],
-    )
-    sp.add_argument("--currency", default="USD")
-    sp.add_argument("--isin")
+    bond_flags(sp)
     sp.add_argument("--notional", default="1000000", help="Face amount for DV01 / P&L")
     sp.add_argument("--krd", action="store_true", help="Key-rate durations")
     sp.add_argument("--ladder", action="store_true", help="±10/25/50/100bp parallel ladder")
     sp.add_argument("--quantlib", action="store_true", help="QuantLib cross-check")
-    sp.add_argument("--json", action="store_true")
-    market_flags(sp)
     sp.set_defaults(func=cmd_price)
+
+    ss = sub.add_parser("spreads", help="G- and Z-spread in bp, plus I-spread with swaps")
+    bond_flags(ss)
+    ss.add_argument("--clean-price", required=True, help="Clean price per 100 face")
+    ss.add_argument(
+        "--swap-curves", type=Path, help="Swap curve CSV in the same layout as --curves"
+    )
+    ss.set_defaults(func=cmd_spreads)
 
     sb = sub.add_parser("batch", help="Price + risk a positions file; export CSV/XLSX/Parquet/JSON")
     sb.add_argument("positions", help="CSV / XLSX / Parquet with " + ",".join(_POSITION_COLUMNS))

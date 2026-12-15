@@ -12,7 +12,7 @@ and CI validates it against the registry schema on every pull request.
 What the entry describes:
 
 - Name: `io.github.esploro-group/bondfoundry`
-- Server: the stateless **desk** server (`bondfoundry-mcp --mode desk`): 13 read-only
+- Server: the stateless **desk** server (`bondfoundry-mcp --mode desk`): 14 read-only
   tools, 4 resources and 3 prompts. No database and no API keys.
 - Package: the OCI image `ghcr.io/esploro-group/bondfoundry-mcp`, over stdio.
 

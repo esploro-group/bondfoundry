@@ -43,7 +43,7 @@ older ruff and mypy versions than CI uses.
 - `packages/bondfoundry_engine/src/bondfoundry/`:
   - `engines/`: built-in Decimal pricing, cashflow and risk engines. `pricing_quantlib/`: optional QuantLib backend.
   - `desk/`: stateless analytics, governance helpers and the `bondfoundry-desk` CLI.
-  - `mcp_server/`: `desk_server.py` (13 stateless tools), `server.py` and `tools.py` (the governed, Postgres-backed tools), `gate.py` (runs the policy gate and writes audit rows), `auth.py` (actor and tenant from headers or env), `main.py` (`bondfoundry-mcp`).
+  - `mcp_server/`: `desk_server.py` (14 stateless tools), `server.py` and `tools.py` (the governed, Postgres-backed tools), `gate.py` (runs the policy gate and writes audit rows), `auth.py` (actor and tenant from headers or env), `main.py` (`bondfoundry-mcp`).
   - `api/routers/`: the FastAPI REST API. `auth/`: request-to-actor dependencies.
   - `audit/chain.py`: the SHA-256 hash chain. `models/`, `repositories/`, `schemas/`: SQLAlchemy and Pydantic layers.
   - `governance/`: secret scrubbing, citations, rate limits, model pinning (see #2: not all of it is wired in yet).

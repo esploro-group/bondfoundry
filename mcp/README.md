@@ -5,7 +5,7 @@ with two modes:
 
 | Mode | What it is | Needs |
 |---|---|---|
-| `desk` | 13 read-only tools: bond pricing, yield, risk (DV01, duration, convexity, key-rate DV01), cashflows, curve scenarios, policy-gate dry runs, FINOS AIGF lookups, audit-chain verification, FIX 4.4 order validation. 4 resources, 3 prompts. Stateless. | Nothing but Python. No database, no API keys. |
+| `desk` | 14 read-only tools: bond pricing, yield, spreads, risk (DV01, duration, convexity, key-rate DV01), cashflows, curve scenarios, policy-gate dry runs, FINOS AIGF lookups, audit-chain verification, FIX 4.4 order validation. 4 resources, 3 prompts. Stateless. | Nothing but Python. No database, no API keys. |
 | `governed` | 19 tools over a Postgres book of record (instruments, positions, trades, curves, reports). Every call passes the policy gate (tiers T0 to T3, materiality, rationale, human approval) and writes a hash-chained, append-only audit row. | Postgres and the BondFoundry stack (`docker compose up`). |
 
 Both speak **stdio** and **streamable HTTP** (`/mcp`, with `/healthz`). Desktop and IDE
@@ -34,7 +34,8 @@ repository.
 |---|---|
 | `price_bond` | Clean and dirty price, accrued interest, yield to maturity; optional QuantLib cross-check. |
 | `yield_from_price` | Yield to maturity solved from a clean price. |
-| `bond_risk` | Market value, DV01, modified duration, convexity; key-rate DV01 per curve node on request. |
+| `bond_spreads` | G- and Z-spread from a clean price, plus I-spread with `swap_market`, in basis points. |
+| `bond_risk` | Market value, DV01, CS01, modified duration, convexity; key-rate DV01 per curve node on request. |
 | `bond_cashflows` | Remaining coupon and principal cashflows after settlement. |
 | `run_scenario` | P&L under a parallel, twist or butterfly curve shock, plus the shocked curve. |
 | `run_shift_ladder` | P&L across a fan of parallel shifts (default ±10/25/50/100bp). |
