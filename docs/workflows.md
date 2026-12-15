@@ -331,6 +331,28 @@ curl -X POST http://localhost:8000/api/v1/pricing/risk \
 | `spread_dv01` | Dollar value change for 1bp spread widening (CS01) |
 | `key_rate_durations` | Bucket-by-bucket sensitivity analysis |
 
+### Desk spreads from a clean price
+
+For a fixed-rate or zero-coupon bullet, pass `spreads` a clean price per 100.
+The desk adds accrued interest at settlement and solves for the annual yield
+and Z-spread using the same remaining cash flows. All spreads are in basis points.
+
+- **G-spread** subtracts the supplied benchmark rate from the yield. The desk
+  uses the settlement-to-maturity tenor (`benchmark_tenor_years`), interpolating
+  linearly between rates and holding the endpoint rate flat outside the curve.
+  It does not select the nearest on-the-run security. Check `benchmark` to see
+  which curve was used.
+- **I-spread** uses the same tenor and method on an explicit `swap_market`.
+  Without a swap curve the result omits I-spread.
+- **Z-spread** adds a constant to every supplied zero rate so the discounted
+  cash flows match the dirty price. The result reports the solver tolerance
+  and iteration cap.
+
+`rate_basis` applies to the yield and **both** input curves: annual compounding
+with the bond's day count (default ACT/ACT), regardless of coupon frequency.
+Convert quotes on other bases before calling the desk. For example, with the
+same day count a nominal 4% compounded semiannually is 4.04% annual, not 4%.
+
 ### Key Rate Durations
 ```bash
 # Get risk with key rate durations

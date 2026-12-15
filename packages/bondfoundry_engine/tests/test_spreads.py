@@ -47,6 +47,7 @@ def test_z_spread_round_trip(coupon: str, year: int, frequency: str, face: int, 
         assert D(quote["accrued_interest"]) > 0
     result = spreads(terms, CURVE, AS_OF, D(quote["clean_price"]))
     assert abs(D(result["z_spread_bp"]) - D(bp)) < D("0.001")
+    assert result["rate_basis"] == "annual, ACT/ACT"
     assert "i_spread_bp" not in result
     assert "swap_benchmark" not in result
 
@@ -60,6 +61,9 @@ def test_interpolated_spreads_use_settlement_and_distinct_curves() -> None:
     swaps = MarketInput(flat_yield_pct=D("4.125"), curve_name="USD swaps")
     result = spreads(terms, market, AS_OF, clean, swap_market=swaps)
     assert result["settlement_date"] == "2024-12-18"
+    assert result["rate_basis"] == "annual, 30/360"
+    assert D(result["benchmark_tenor_years"]) == 3
+    assert result["benchmark_method"] == "linear interpolation at maturity, flat outside curve"
     assert result["benchmark"] == {
         "name": "Example USD",
         "source": "demo.csv",
