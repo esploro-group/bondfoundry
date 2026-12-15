@@ -43,6 +43,7 @@ from ..domain.entities import CurvePoint, PricingResult, ScenarioShift, YieldCur
 from ..engines import BondPricingEngine, BondRiskEngine, CashflowEngine
 from ..engines.cashflow import coupon_schedule
 from ..engines.risk import _BP, _REF_FACE, _central_risk, _Valuer
+from ..engines.spreads import MAX_ITERATIONS, RATE_TOLERANCE, solve_spreads
 from ..models.instrument import (
     CouponFrequency,
     DayCountConvention,
@@ -123,6 +124,9 @@ class MarketInput(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    curve_name: str | None = Field(default=None, description="Benchmark label for spread quotes.")
+    source: str | None = Field(default=None, description="Curve provider or file name, if known.")
+    curve_date: date | None = Field(default=None, description="Observation date, if known.")
     curve: list[CurveNode] | None = Field(
         default=None,
         description="Curve nodes, any order. Linearly interpolated, flat extrapolation.",
@@ -302,6 +306,50 @@ def yield_from_price(
         "settlement_date": settle.isoformat(),
         "model": MODEL_DESCRIPTION,
     }
+
+
+def _benchmark(market: MarketInput, curve: YieldCurve, tenor: Decimal) -> dict[str, Any]:
+    kind = "flat yield" if market.flat_yield_pct is not None else "zero curve"
+    return {
+        "name": market.curve_name or f"supplied {curve.currency} {kind}",
+        "source": market.source,
+        "date": market.curve_date.isoformat() if market.curve_date else None,
+        "rate_pct": _q(curve.get_rate(tenor) * 100, "0.000001"),
+    }
+
+
+def spreads(
+    terms: BondTerms,
+    market: MarketInput,
+    valuation_date: date,
+    clean_price: Decimal,
+    *,
+    swap_market: MarketInput | None = None,
+    settlement_date: date | None = None,
+) -> dict[str, Any]:
+    """G- and Z-spread over the supplied benchmark; I-spread only over explicit swaps."""
+    inst = build_instrument(terms, valuation_date)
+    curve = build_curve(market, valuation_date, terms.currency)
+    settle = settlement_date or default_settlement(valuation_date)
+    tenor, ytm, z = solve_spreads(_pricing_engine, inst, curve, settle, clean_price)
+    result = {
+        "isin": terms.isin,
+        "currency": curve.currency,
+        "valuation_date": valuation_date.isoformat(),
+        "settlement_date": settle.isoformat(),
+        "clean_price": str(clean_price),
+        "ytm_pct": _q(ytm * 100, "0.000001"),
+        "benchmark": _benchmark(market, curve, tenor),
+        "g_spread_bp": _q((ytm - curve.get_rate(tenor)) / _BP),
+        "z_spread_bp": _q(z / _BP),
+        "solver": {"tolerance_bp": str(RATE_TOLERANCE / _BP), "max_iterations": MAX_ITERATIONS},
+        "model": MODEL_DESCRIPTION,
+    }
+    if swap_market is not None:
+        swaps = build_curve(swap_market, valuation_date, terms.currency)
+        result["swap_benchmark"] = _benchmark(swap_market, swaps, tenor)
+        result["i_spread_bp"] = _q((ytm - swaps.get_rate(tenor)) / _BP)
+    return result
 
 
 def _shift(curve: YieldCurve, bumps: dict[int, Decimal] | Decimal) -> YieldCurve:
