@@ -129,9 +129,9 @@ class YieldCurve(BaseModel):
         weight = (term - lower_point.term) / (upper_point.term - lower_point.term)
         return lower_point.rate + weight * (upper_point.rate - lower_point.rate)
 
-    def discount_factor(self, term: Decimal) -> Decimal:
-        """Calculate discount factor for a given term."""
-        rate = self.get_rate(term)
+    def discount_factor(self, term: Decimal, *, spread: Decimal = Decimal(0)) -> Decimal:
+        """Discount at the interpolated annual zero rate plus an optional decimal spread."""
+        rate = self.get_rate(term) + spread
         return Decimal(1) / ((Decimal(1) + rate) ** term)
 
 

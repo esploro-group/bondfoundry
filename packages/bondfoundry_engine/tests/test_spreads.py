@@ -4,7 +4,18 @@ from datetime import date
 from decimal import Decimal as D
 
 import pytest
-from bondfoundry.desk.analytics import BondTerms, CurveNode, MarketInput, price, spreads
+from bondfoundry.desk.analytics import (
+    BondTerms,
+    CurveNode,
+    MarketInput,
+    build_curve,
+    build_instrument,
+    price,
+    risk,
+    spreads,
+)
+from bondfoundry.engines import BondRiskEngine
+from bondfoundry.models.instrument import InstrumentType
 
 AS_OF = date(2024, 12, 16)
 CURVE = MarketInput(
@@ -127,3 +138,64 @@ def test_invalid_benchmark() -> None:
             AS_OF,
             D(98),
         )
+
+
+def test_spread_dv01_fixed_flat_curve_sanity() -> None:
+    terms = BondTerms(coupon_pct=D("4.25"), maturity_date=date(2033, 11, 15))
+    market = MarketInput(flat_yield_pct=D("4"))
+    inst = build_instrument(terms, AS_OF)
+    curve = build_curve(market, AS_OF)
+    measures = BondRiskEngine().calculate_risk_measures(inst, curve, AS_OF, D(10000))
+    assert measures.spread_dv01 is not None
+    assert abs(measures.spread_dv01 - measures.dv01) < measures.dv01 * D("0.01")
+    assert D(risk(terms, market, AS_OF)["spread_dv01"]) == measures.spread_dv01.quantize(D("0.01"))
+
+
+def test_spread_dv01_freezes_future_resets_only_for_spread() -> None:
+    # Settlement is Dec 18. Three annual payments, a fixed first reference
+    # of 4%, two forwards at 5%, and a contractual 100 bp margin throughout.
+    terms = BondTerms(
+        coupon_pct=D(5),
+        maturity_date=date(2027, 12, 18),
+        frequency="annual",
+        day_count="30/360",
+        face_value=D(1000),
+    )
+    inst = build_instrument(terms, AS_OF)
+    inst.instrument_type = InstrumentType.FLOATING
+    inst.spread_bps = D(100)
+    curve = build_curve(MarketInput(flat_yield_pct=D(5)), AS_OF)
+    engine = BondRiskEngine()
+    measures = engine.calculate_risk_measures(inst, curve, AS_OF, D(1000))
+
+    def pv(bump: D, reset: bool) -> D:
+        base = D("1.05") + bump
+        coupon = D("0.06") + (bump if reset else 0)
+        return D(1000000) * (D("0.05") / base + coupon / base**2 + (1 + coupon) / base**3)
+
+    bp = D("0.0001")
+    cs01 = (pv(-bp, False) - pv(bp, False)) / 2
+    dv01 = (pv(-bp, True) - pv(bp, True)) / 2
+    assert measures.spread_dv01 == engine.calculate_spread_dv01(inst, curve, AS_OF, D(1000))
+    assert measures.spread_dv01 is not None
+    assert abs(measures.spread_dv01 - cs01) < D("0.0001")
+    assert abs(measures.dv01 - dv01) < D("0.0001")
+    assert measures.spread_dv01 > 2 * measures.dv01 > 0
+
+
+def test_spread_floater_rate_exposure_stops_at_first_reset() -> None:
+    # With no margin, all payments after the first reset are worth par at
+    # that reset, even on a sloping curve. No rate risk at the long nodes.
+    terms = BondTerms(
+        coupon_pct=D(4), maturity_date=date(2034, 12, 18), day_count="30/360", frequency="annual"
+    )
+    inst = build_instrument(terms, AS_OF)
+    inst.instrument_type = InstrumentType.FLOATING
+    inst.spread_bps = D(0)
+    curve = build_curve(CURVE, AS_OF)
+    engine = BondRiskEngine()
+    measures = engine.calculate_risk_measures(inst, curve, AS_OF, D(10000))
+    buckets = engine.calculate_key_rate_durations(inst, curve, AS_OF, D(10000), curve.terms)
+    assert buckets[0].dv01 == measures.dv01 > 0
+    assert all(bucket.dv01 == 0 for bucket in buckets[1:])
+    assert measures.spread_dv01 is not None and measures.spread_dv01 > 5 * measures.dv01

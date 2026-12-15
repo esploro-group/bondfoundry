@@ -363,12 +363,14 @@ def _shift(curve: YieldCurve, bumps: dict[int, Decimal] | Decimal) -> YieldCurve
     return YieldCurve(date=curve.date, currency=curve.currency, points=pts, type=curve.type)
 
 
-def _cached_discounts(curve: YieldCurve) -> Callable[[Decimal], Decimal]:
+def _cached_discounts(
+    curve: YieldCurve, spread: Decimal = Decimal(0)
+) -> Callable[[Decimal], Decimal]:
     @lru_cache(maxsize=16384)
     def discount(term: Decimal) -> Decimal:
         # Decimal exp(-t ln(1+r)) avoids a general fractional power on each
         # cache miss. Preserve direct integer powers and invalid-base handling.
-        base = 1 + curve.get_rate(term)
+        base = 1 + curve.get_rate(term) + spread
         if base <= 0 or term == term.to_integral_value():
             return Decimal(1) / base**term
         return (-term * base.ln()).exp()
@@ -383,8 +385,8 @@ class BatchMarket:
         self.valuation_date = valuation_date
         curve = build_curve(market, valuation_date, currency)
         self.base = _cached_discounts(curve)
-        self.up = _cached_discounts(_shift(curve, _BP))
-        self.down = _cached_discounts(_shift(curve, -_BP))
+        self.up = _cached_discounts(curve, _BP)
+        self.down = _cached_discounts(curve, -_BP)
 
     def price_and_risk(
         self, terms: BondTerms, notional: Decimal
@@ -416,7 +418,9 @@ def risk(
     v = _Valuer(_pricing_engine, build_instrument(terms, valuation_date), valuation_date)
     curve = build_curve(market, valuation_date, terms.currency)
     pv0 = v.pv(curve)
-    pv_up, pv_dn = v.pv(_shift(curve, _BP)), v.pv(_shift(curve, -_BP))
+    # Desk terms are fixed or zero coupon: a parallel shift and a discount
+    # spread bump have identical PVs. Share both revaluations as in BatchMarket.
+    pv_up, pv_dn = v.spread_pvs(curve)
     scale = notional / _REF_FACE
     krds = None
     if include_key_rate_durations:
@@ -453,12 +457,13 @@ def _risk_result(
         "notional": str(notional),
         "market_value": _q(pv0 * scale, "0.01"),
         "dv01": _q(dv01, "0.01"),
+        "spread_dv01": _q((pv_dn - pv_up) / 2 * scale, "0.01"),
         "modified_duration": _q(duration),
         "convexity": _q(convexity, "0.01"),
         "key_rate_durations": krds,
         "units": (
             "market_value (dirty) and dv01 in bond currency on `notional`; dv01 per 1bp parallel; "
-            "modified_duration in years"
+            "spread_dv01 per 1bp discount spread in bond currency; modified_duration in years"
         ),
         "model": MODEL_DESCRIPTION,
     }

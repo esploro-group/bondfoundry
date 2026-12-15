@@ -11,7 +11,7 @@ from ..domain.entities import (
     ScenarioShift,
     YieldCurve,
 )
-from ..models.instrument import Instrument
+from ..models.instrument import Instrument, InstrumentType
 from .cashflow import CashflowEngine
 from .pricing import BondPricingEngine
 
@@ -26,14 +26,58 @@ class _Valuer:
 
     def __init__(self, pricing: BondPricingEngine, instrument: Instrument, as_of: date) -> None:
         self.pricing = pricing
+        self.instrument = instrument
         self.settle = pricing._add_business_days(as_of, 2)
         flows = pricing.cashflow_engine.generate_cashflows(
             instrument, self.settle, face_value=_REF_FACE
         )
         self.schedule = pricing._schedule(flows, self.settle, instrument)
 
+    def _project(self, curve: YieldCurve) -> list[tuple[Decimal, Decimal]]:
+        """Project future FRN resets on the rate curve before applying any discount spread."""
+        inst = self.instrument
+        if inst.instrument_type != InstrumentType.FLOATING or not self.schedule:
+            return self.schedule
+
+        # CashflowEngine emits coupons in date order followed by principal.
+        # A period already under way keeps its assumed fixing. Future periods
+        # earn the forward return DF(start)/DF(end)-1 plus the contractual margin.
+        engine = self.pricing.cashflow_engine
+        months = engine.FREQUENCY_MONTHS.get(inst.frequency, 12)
+        margin = (inst.spread_bps or Decimal(0)) * _BP / (12 // months)
+        start = (
+            engine.year_fraction(self.settle, inst.issue_date, inst.day_count)
+            if inst.issue_date > self.settle
+            else Decimal(0)
+        )
+        projected = []
+        for end, amount in self.schedule[:-1]:
+            if start > 0:
+                forward = curve.discount_factor(start) / curve.discount_factor(end) - 1
+                amount = _REF_FACE * (forward + margin)
+            projected.append((end, amount))
+            start = end
+        projected.append(self.schedule[-1])
+        return projected
+
     def pv(self, curve: YieldCurve) -> Decimal:
-        return self.discounted_pv(curve.discount_factor)
+        return self.pricing._discount_schedule(self._project(curve), curve.discount_factor)
+
+    def spread_pvs(self, curve: YieldCurve) -> tuple[Decimal, Decimal]:
+        """Widen and tighten discount spreads without moving any reset."""
+        schedule = self._project(curve)
+
+        def bumped(spread: Decimal) -> Decimal:
+            return self.pricing._discount_schedule(
+                schedule, lambda term: curve.discount_factor(term, spread=spread)
+            )
+
+        return bumped(_BP), bumped(-_BP)
+
+    def cs01(self, curve: YieldCurve, notional: Decimal) -> Decimal:
+        up, down = self.spread_pvs(curve)
+        change = (down - up) / 2 * (notional / _REF_FACE)
+        return change.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
 
     def discounted_pv(self, discount: Callable[[Decimal], Decimal]) -> Decimal:
         return self.pricing._discount_schedule(self.schedule, discount)
@@ -164,8 +208,8 @@ class BondRiskEngine:
         Returns:
             Spread DV01 in dollar terms
         """
-        # The spread shock holds projected coupons fixed, just like the rate shock.
-        return self.calculate_dv01(instrument, curve, as_of, position_size)
+        valuer = _Valuer(self.pricing_engine, instrument, as_of)
+        return valuer.cs01(curve, position_size * instrument.face_value)
 
     # Standard key rate tenors for bucket analysis
     DEFAULT_KEY_RATE_TENORS = [
@@ -339,7 +383,7 @@ class BondRiskEngine:
             dv01=dv01,
             duration=duration.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP),
             convexity=convexity.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
-            spread_dv01=dv01,
+            spread_dv01=valuer.cs01(curve, notional),
             key_rate_durations=self._key_rates(valuer, curve, base, notional)
             if include_key_rate_durations
             else None,

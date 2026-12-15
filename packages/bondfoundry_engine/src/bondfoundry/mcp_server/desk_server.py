@@ -148,11 +148,12 @@ def build_desk_app(
 
     @mcp.tool(
         name="bond_risk",
-        title="Bond risk (DV01, duration, convexity, KRDs)",
+        title="Bond risk (DV01, CS01, duration, convexity, KRDs)",
         annotations=READ_ONLY,
         description=(
             "Rate risk on a position by full-precision central differences: dirty market value, "
-            "DV01 in bond currency per 1bp parallel shift, modified duration, convexity, and "
+            "DV01 per 1bp parallel shift and spread_dv01 (CS01) per 1bp of discount spread "
+            "in bond currency, modified duration, convexity, and "
             "optional key-rate durations (one bucket per curve node; they sum to the DV01)."
         ),
     )

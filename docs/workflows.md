@@ -331,6 +331,24 @@ curl -X POST http://localhost:8000/api/v1/pricing/risk \
 | `spread_dv01` | Dollar value change for 1bp spread widening (CS01) |
 | `key_rate_durations` | Bucket-by-bucket sensitivity analysis |
 
+### Rate and spread shocks
+
+`spread_dv01` (CS01) is half the difference between the PV at −1bp and
++1bp of additional discount spread, holding the benchmark and projected
+coupons fixed. Positive means a loss on widening. The risk tools bump around
+zero additional spread, not around a spread inferred from a traded price.
+For a fixed-rate bullet on a flat curve, agreement with parallel DV01 within
+1% is a sanity check: neither shock changes the coupons. The fixed/zero
+coupon desk reuses the spread revaluations for parallel DV01.
+
+For a floating-rate note, the governed risk engine uses one curve for
+projection and discounting. A rate shock changes the forward return between
+future reset and payment dates; a spread shock does not. The contractual
+margin stays fixed in both. Resets occur at coupon period starts. A period
+already started at settlement retains the cashflow engine's assumed 4%
+reference rate, not a historical fixing. This projection is specific to risk;
+it does not supply a fixing history or a separate forwarding curve.
+
 ### Desk spreads from a clean price
 
 For a fixed-rate or zero-coupon bullet, pass `spreads` a clean price per 100.
