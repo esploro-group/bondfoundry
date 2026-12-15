@@ -389,6 +389,46 @@ with the bond's day count (default ACT/ACT), regardless of coupon frequency.
 Convert quotes on other bases before calling the desk. For example, with the
 same day count a nominal 4% compounded semiannually is 4.04% annual, not 4%.
 
+### Par/par asset swaps (desk Python API)
+
+The holder buys a fixed-rate bullet, pays its remaining coupons and receives
+an index plus `asset_swap_spread_bp` on 100 par. The signed settlement
+payment `upfront_per_100` is **100 minus dirty price**. Positive means the
+holder pays; negative means the holder receives. Here 92 clean plus 1.50
+accrued costs 93.50, so the holder pays another 6.50 at settlement.
+
+```python
+from datetime import date
+from decimal import Decimal
+from bondfoundry.desk.analytics import BondTerms, FloatingLeg, MarketInput, asset_swap_spread
+
+quote = asset_swap_spread(
+    BondTerms(coupon_pct=6, maturity_date=date(2026, 6, 15), day_count="30/360"),
+    Decimal("92"),
+    settlement_date=date(2025, 3, 15),
+    swap_market=MarketInput(curve_name="USD swaps", flat_yield_pct=4),
+    floating_leg=FloatingLeg(
+        index="Test 3M", reset_frequency="quarterly", payment_frequency="quarterly",
+        day_count="ACT/360", calendar="NullCalendar", first_fixing_pct=Decimal("3.5"),
+    ),
+)
+print(quote["asset_swap_spread_bp"])  # 855.46879162
+```
+
+Settlement on a coupon date excludes that coupon from the buyer's cash flows
+and accrued interest is zero. The desk uses regular schedules counted back
+from maturity, without business-day adjustment (`NullCalendar`). Settlement
+must start a full floating period. Stubs and proceeds swaps are unsupported.
+
+Supply a known fixing in percent at settlement. The simple term index resets
+at each period start and pays at the end (matching frequencies, ACT/360 or
+ACT/365). `index` labels the series; it does not fetch fixings. One named
+swap zero curve projects later periods and discounts both legs from settlement
+(`rate_basis`: annual, ACT/365). Rates interpolate linearly, flat outside the
+nodes. `swap_benchmark` identifies this curve and its maturity rate. There is
+no G-spread fallback. The margin makes the PV of floating receipts equal to
+the PV of fixed coupons plus the signed upfront; par redemptions cancel.
+
 ### Key Rate Durations
 ```bash
 # Get risk with key rate durations

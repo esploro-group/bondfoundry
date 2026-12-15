@@ -20,6 +20,7 @@ Model notes (also surfaced in every result under ``model``):
   compounding, ``DF(t) = 1 / (1 + r(t)) ** t``; ``t`` uses the bond's
   day-count basis. A flat yield is a one-point curve.
 - Settlement defaults to valuation date + 2 weekdays (no holiday calendar).
+  Asset swaps instead require settlement and use ACT/365 for curve times.
 - Prices are per 100 face. DV01 and P&L are scaled to ``notional``
   (face amount, in bond currency). Key-rate durations bump one curve node
   at a time, so with a flat yield there is a single bucket.
@@ -39,7 +40,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from ..domain.entities import CurvePoint, PricingResult, ScenarioShift, YieldCurve
+from ..domain.entities import CashflowType, CurvePoint, PricingResult, ScenarioShift, YieldCurve
 from ..engines import BondPricingEngine, BondRiskEngine, CashflowEngine
 from ..engines.cashflow import coupon_schedule
 from ..engines.risk import _BP, _REF_FACE, _central_risk, _Valuer
@@ -107,6 +108,25 @@ class BondTerms(BaseModel):
     def _check_dates(self) -> BondTerms:
         if self.issue_date is not None and self.issue_date >= self.maturity_date:
             raise ValueError("issue_date must be before maturity_date")
+        return self
+
+
+class FloatingLeg(BaseModel):
+    """Simple term index, fixing at period start and paying at period end."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    index: str = Field(min_length=1)
+    reset_frequency: Frequency
+    payment_frequency: Frequency
+    day_count: Literal["ACT/360", "ACT/365"]
+    calendar: Literal["NullCalendar"]
+    first_fixing_pct: Decimal = Field(description="Known fixing at settlement, in percent.")
+
+    @model_validator(mode="after")
+    def _matching_periods(self) -> FloatingLeg:
+        if self.reset_frequency != self.payment_frequency:
+            raise ValueError("reset and payment frequencies must match")
         return self
 
 
@@ -353,6 +373,85 @@ def spreads(
         result["swap_benchmark"] = _benchmark(swap_market, swaps, tenor)
         result["i_spread_bp"] = _q((ytm - swaps.get_rate(tenor)) / _BP)
     return result
+
+
+def asset_swap_spread(
+    terms: BondTerms,
+    clean_price: Decimal,
+    *,
+    settlement_date: date,
+    swap_market: MarketInput,
+    floating_leg: FloatingLeg,
+) -> dict[str, Any]:
+    """Par/par margin received by the holder; positive upfront is paid by the holder."""
+    if not clean_price.is_finite() or clean_price <= 0:
+        raise ValueError("clean_price must be finite and positive")
+    if not terms.coupon_pct:
+        raise ValueError("asset swaps require a fixed coupon bond")
+    if not (swap_market.curve_name or "").strip():
+        raise ValueError("provide a named swap curve (curve_name)")
+    if terms.issue_date and terms.issue_date > settlement_date:
+        raise ValueError("settlement must be on or after issue_date")
+    # Normalize before the engine rounds coupons and accrued interest.
+    par = Decimal(100)
+    inst = build_instrument(terms.model_copy(update={"face_value": par}), settlement_date)
+    if _default_issue_date(terms, inst.issue_date) != inst.issue_date:
+        raise ValueError("fixed leg stubs are not supported")
+    start, payments = coupon_schedule(
+        terms.maturity_date, settlement_date, _FREQ_MONTHS[floating_leg.payment_frequency]
+    )
+    if start != settlement_date:
+        raise ValueError("floating leg stubs are not supported")
+    curve = build_curve(swap_market, settlement_date, terms.currency)
+    if any(p.rate <= -1 for p in curve.points):
+        raise ValueError("annual swap rates must exceed -100%")
+    if len({p.term for p in curve.points}) != len(curve.points):
+        raise ValueError("swap curve tenors must be unique")
+
+    def tenor(end: date) -> Decimal:
+        return Decimal((end - settlement_date).days) / 365
+
+    accrued = _cashflow_engine.calculate_accrued_interest(inst, settlement_date)
+    dirty = clean_price + accrued
+    upfront = par - dirty
+    # Both legs return par at maturity. Only the coupons and upfront remain.
+    fixed_pv = sum(
+        flow.amount * curve.discount_factor(tenor(flow.payment_date))
+        for flow in _cashflow_engine.generate_cashflows(inst, settlement_date)
+        if flow.type == CashflowType.COUPON
+    )
+    basis = 360 if floating_leg.day_count == "ACT/360" else 365
+    index_pv = annuity = Decimal(0)
+    previous_df = Decimal(1)
+    for end in payments:
+        df = curve.discount_factor(tenor(end))
+        fraction = Decimal((end - start).days) / basis
+        # Simple forward times accrual is the ratio of discount factors less one.
+        interest = (
+            floating_leg.first_fixing_pct / 100 * fraction
+            if start == settlement_date
+            else previous_df / df - 1
+        )
+        index_pv += par * interest * df
+        annuity += par * fraction * df
+        start, previous_df = end, df
+    margin = (fixed_pv + upfront - index_pv) / annuity
+    return {
+        "isin": terms.isin,
+        "currency": curve.currency,
+        "settlement_date": settlement_date.isoformat(),
+        "convention": "par/par",
+        "clean_price": str(clean_price),
+        "accrued_interest": str(accrued),
+        "dirty_price": str(dirty),
+        "upfront_per_100": str(upfront),
+        "upfront_sign": "positive paid by holder at settlement, negative received",
+        "floating_leg": floating_leg.model_dump(mode="json"),
+        "asset_swap_spread_bp": _q(margin / _BP, "0.00000001"),
+        "rate_basis": "annual, ACT/365",
+        "swap_benchmark": _benchmark(swap_market, curve, tenor(terms.maturity_date)),
+        "model": "single zero curve for projection and discounting, linear with flat extrapolation",
+    }
 
 
 def _shift(curve: YieldCurve, bumps: dict[int, Decimal] | Decimal) -> YieldCurve:
