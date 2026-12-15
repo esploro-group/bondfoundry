@@ -14,10 +14,7 @@ import pytest
 from bondfoundry_policy import load_policy_config
 
 STARTER_POLICIES = (
-    Path(__file__).resolve().parents[3]
-    / "documentation"
-    / "policy-library"
-    / "starter-policies"
+    Path(__file__).resolve().parents[3] / "documentation" / "policy-library" / "starter-policies"
 )
 
 # name: (materiality, rationale threshold, LLM blocked tools, one override)
@@ -33,9 +30,7 @@ EXPECTED: dict[str, tuple[str, str, frozenset[str], tuple[str, str] | None]] = {
     "family-office": (
         "250000",
         "25000",
-        frozenset(
-            {"create_trade", "delete_instrument", "purge_trades", "update_portfolio_policy"}
-        ),
+        frozenset({"create_trade", "delete_instrument", "purge_trades", "update_portfolio_policy"}),
         None,
     ),
     "hedge-fund-fixed-income-arb": (
