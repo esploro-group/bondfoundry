@@ -87,12 +87,11 @@ use Decimal `exp(-t * ln(1+r))`. Coupon amounts are rounded separately at the
 quoted and risk reference faces. The Newton solver stays entirely in
 Decimal: each trial reuses discount factors for equal gaps between payments
 and sums PV and slope together. It still checks the rounded PV against the
-dirty target (tolerance 0.00001, at most 100 iterations). PV and yield retain
-their original 0.0001 rounding (yield as a fraction, not a percent). Curve PVs
-and bumps use the curve, not the rounded output yield; accrual uses coupon
-dates. This is a printed-output
-regression check on the fixed book, not a guarantee of identical intermediate
-values or rounding for every possible input.
+dirty target (tolerance 0.00001, at most 100 iterations). Trial PVs are rounded
+to 0.0001. The solver returns yield rounded to 0.000001 as a fraction (0.0001%).
+Curve PVs and bumps use the curve, not the rounded output yield; accrual uses
+coupon dates. This is a printed-output regression check on the fixed book,
+not a guarantee of identical intermediate values or rounding for every input.
 
 ## Database migrations
 

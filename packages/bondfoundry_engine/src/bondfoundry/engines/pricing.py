@@ -248,6 +248,8 @@ class BondPricingEngine:
         Returns:
             Yield to maturity as decimal, or None if not converged
         """
+        # Six fractional places preserve four decimals in the desk percentage.
+        yield_quantum = Decimal("0.000001")
         # Initial guess based on coupon rate
         ytm = instrument.coupon / Decimal("100")
 
@@ -259,7 +261,7 @@ class BondPricingEngine:
         # A future payment can still have zero term under 30/360. As with a
         # zero derivative, keep the initial guess rather than reporting maturity.
         if not schedule:
-            return ytm.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+            return ytm.quantize(yield_quantum, rounding=ROUND_HALF_UP)
         if accrued is None:
             accrued = self.cashflow_engine.calculate_accrued_interest(instrument, settlement_date)
         target_dirty = clean_price * instrument.face_value / Decimal("100") + accrued
@@ -297,7 +299,7 @@ class BondPricingEngine:
             ytm -= diff / dpv
             if ytm < Decimal("-0.1") or ytm > 1:
                 break
-        return ytm.quantize(quantum, rounding=ROUND_HALF_UP)
+        return ytm.quantize(yield_quantum, rounding=ROUND_HALF_UP)
 
     @staticmethod
     def _add_business_days(start_date: date, days: int) -> date:

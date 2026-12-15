@@ -1,4 +1,4 @@
-"""Every run_batch column, captured on bdd78de with batch_risk.py --positions 200."""
+"""Every run_batch column for the seeded batch_risk.py --positions 200 book and edge cases."""
 
 import csv
 from datetime import date

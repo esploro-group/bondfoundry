@@ -22,9 +22,33 @@ CURVE = MarketInput(
 
 class TestPricing:
     def test_flat_yield_round_trips_to_ytm(self) -> None:
-        p = analytics.price(UST, MarketInput(flat_yield_pct=D("4.40")), VD)
-        assert D(p["ytm_pct"]) == pytest.approx(D("4.40"), abs=D("0.01"))
+        bond = BondTerms(coupon_pct=D("4.25"), maturity_date=date(2033, 5, 15))
+        p = analytics.price(bond, MarketInput(flat_yield_pct=D("4.40")), date(2024, 12, 16))
+        assert p["ytm_pct"] == "4.4000"
         assert D(p["dirty_price"]) - D(p["clean_price"]) == D(p["accrued_interest"])
+
+    def test_semiannual_par_yield_keeps_sub_basis_point_precision(self) -> None:
+        bond = BondTerms(
+            coupon_pct=D("5"),
+            maturity_date=date(2028, 1, 15),
+            issue_date=date(2026, 1, 15),
+            day_count="30/360",
+        )
+        result = analytics.yield_from_price(
+            bond, D("100"), date(2026, 1, 13), settlement_date=date(2026, 1, 15)
+        )
+        # Annual compounding: (1 + 0.05 / 2) ** 2 - 1 = 0.050625.
+        assert result["ytm_pct"] == "5.0625"
+
+    def test_zero_term_preserves_the_initial_yield(self) -> None:
+        # Under 30/360 the last payment is still due but has no discount term.
+        bond = BondTerms(
+            coupon_pct=D("3.125"), maturity_date=date(2024, 12, 31), day_count="30/360"
+        )
+        result = analytics.yield_from_price(
+            bond, D("100"), date(2024, 12, 26), settlement_date=date(2024, 12, 30)
+        )
+        assert result["ytm_pct"] == "3.1250"
 
     def test_par_bond_prices_at_par_on_coupon_date(self) -> None:
         # Annual 5% coupon discounted at a flat 5% annually-compounded yield on a coupon date.
