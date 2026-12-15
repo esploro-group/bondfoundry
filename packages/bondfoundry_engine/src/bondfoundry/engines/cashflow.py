@@ -58,6 +58,8 @@ class CashflowEngine:
         as_of: date,
         reference_rate: Decimal | None = None,
         current_cpi: Decimal | None = None,
+        *,
+        face_value: Decimal | None = None,
     ) -> list[Cashflow]:
         """Generate all future cashflows for an instrument.
 
@@ -68,10 +70,13 @@ class CashflowEngine:
                            If None, uses a default assumption based on instrument spread.
             current_cpi: Current CPI value for inflation-linked bonds. If None, uses
                         a default assumption (5% inflation since issuance).
+            face_value: Optional reference face for risk, applied before coupon rounding.
 
         Returns:
             List of future cashflows (coupons + principal)
         """
+        if face_value is None:
+            face_value = instrument.face_value
         cashflows: list[Cashflow] = []
 
         # Handle zero coupon bonds - no coupons, only principal
@@ -81,7 +86,7 @@ class CashflowEngine:
                 cashflows.append(
                     Cashflow(
                         payment_date=instrument.maturity_date,
-                        amount=instrument.face_value,
+                        amount=face_value,
                         type=CashflowType.PRINCIPAL,
                     )
                 )
@@ -92,7 +97,9 @@ class CashflowEngine:
 
         # Generate coupon cashflows
         coupon_dates = self._generate_coupon_dates(instrument)
-        coupon_amount = self._calculate_coupon_amount(instrument, reference_rate)
+        coupon_amount = self._calculate_coupon_amount(
+            instrument, reference_rate, face_value=face_value
+        )
 
         # Apply index ratio to coupons for inflation-linked bonds
         if instrument_type == InstrumentType.INFLATION_LINKED:
@@ -112,9 +119,9 @@ class CashflowEngine:
 
         # Add principal at maturity (inflation-adjusted for linkers)
         if instrument.maturity_date > as_of:
-            principal_amount = instrument.face_value
+            principal_amount = face_value
             if instrument_type == InstrumentType.INFLATION_LINKED:
-                principal_amount = (instrument.face_value * index_ratio).quantize(
+                principal_amount = (face_value * index_ratio).quantize(
                     Decimal("0.01"), rounding=ROUND_HALF_UP
                 )
             cashflows.append(
@@ -240,6 +247,8 @@ class CashflowEngine:
         self,
         instrument: Instrument,
         reference_rate: Decimal | None = None,
+        *,
+        face_value: Decimal | None = None,
     ) -> Decimal:
         """Calculate periodic coupon payment amount.
 
@@ -278,7 +287,9 @@ class CashflowEngine:
             # Fixed rate bond: use the coupon rate directly
             annual_rate = instrument.coupon
 
-        annual_coupon = instrument.face_value * annual_rate / Decimal("100")
+        if face_value is None:
+            face_value = instrument.face_value
+        annual_coupon = face_value * annual_rate / Decimal("100")
         return (annual_coupon / payments_per_year).quantize(
             Decimal("0.0001"), rounding=ROUND_HALF_UP
         )

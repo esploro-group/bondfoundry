@@ -1,5 +1,6 @@
 """Bond risk calculation engine."""
 
+from collections.abc import Callable
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -14,6 +15,41 @@ from ..models.instrument import Instrument
 from .cashflow import CashflowEngine
 from .pricing import BondPricingEngine
 
+# _discount_schedule rounds the total PV to four places. Use a large face
+# so that rounding is negligible even in the second difference at ±1 bp.
+_REF_FACE = Decimal("100000000")
+_BP = Decimal("0.0001")
+
+
+class _Valuer:
+    """Reprice one reference-face schedule without going through a per-100 quote."""
+
+    def __init__(self, pricing: BondPricingEngine, instrument: Instrument, as_of: date) -> None:
+        self.pricing = pricing
+        self.settle = pricing._add_business_days(as_of, 2)
+        flows = pricing.cashflow_engine.generate_cashflows(
+            instrument, self.settle, face_value=_REF_FACE
+        )
+        self.schedule = pricing._schedule(flows, self.settle, instrument)
+
+    def pv(self, curve: YieldCurve) -> Decimal:
+        return self.discounted_pv(curve.discount_factor)
+
+    def discounted_pv(self, discount: Callable[[Decimal], Decimal]) -> Decimal:
+        return self.pricing._discount_schedule(self.schedule, discount)
+
+
+def _central_risk(
+    base: Decimal, up: Decimal, down: Decimal, notional: Decimal
+) -> tuple[Decimal, Decimal, Decimal]:
+    """DV01, modified duration and convexity before output rounding."""
+    dv01 = (down - up) / 2 * (notional / _REF_FACE)
+    if base <= 0:
+        return dv01, Decimal(0), Decimal(0)
+    duration = (down - up) / (2 * base * _BP)
+    convexity = (up + down - 2 * base) / (base * _BP * _BP)
+    return dv01, duration, convexity
+
 
 class BondRiskEngine:
     """Engine for bond risk calculations.
@@ -23,7 +59,7 @@ class BondRiskEngine:
     """
 
     # Basis point shift for DV01 calculation
-    BP_SHIFT = Decimal("0.0001")  # 1 basis point
+    BP_SHIFT = _BP
 
     def __init__(
         self,
@@ -59,22 +95,7 @@ class BondRiskEngine:
         Returns:
             DV01 in dollar terms
         """
-        # Price at current rates
-        base_result = self.pricing_engine.price_bond(instrument, curve, as_of)
-        base_price = base_result.dirty_price
-
-        # Price with +1bp shift
-        shifted_curve = self._shift_curve(curve, self.BP_SHIFT)
-        shifted_result = self.pricing_engine.price_bond(instrument, shifted_curve, as_of)
-        shifted_price = shifted_result.dirty_price
-
-        # DV01 = -dP for +1bp (negative because price falls when rates rise)
-        price_change = shifted_price - base_price
-
-        # Scale by position size and face value
-        dv01 = -price_change * position_size * instrument.face_value / Decimal("100")
-
-        return dv01.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+        return self.calculate_risk_measures(instrument, curve, as_of, position_size).dv01
 
     def calculate_duration(
         self,
@@ -94,28 +115,7 @@ class BondRiskEngine:
         Returns:
             Modified duration in years
         """
-        # Price at current rates
-        base_result = self.pricing_engine.price_bond(instrument, curve, as_of)
-        base_price = base_result.dirty_price
-
-        if base_price <= 0:
-            return Decimal("0")
-
-        # Price with small shift up and down
-        shift = Decimal("0.001")  # 10bp for better numerical stability
-
-        up_curve = self._shift_curve(curve, shift)
-        down_curve = self._shift_curve(curve, -shift)
-
-        up_result = self.pricing_engine.price_bond(instrument, up_curve, as_of)
-        down_result = self.pricing_engine.price_bond(instrument, down_curve, as_of)
-
-        # Modified duration = -(dP/P) / dy
-        # Using central difference: dP = (P_down - P_up) / 2
-        price_diff = down_result.dirty_price - up_result.dirty_price
-        duration = price_diff / (Decimal("2") * shift * base_price)
-
-        return duration.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+        return self.calculate_risk_measures(instrument, curve, as_of).duration
 
     def calculate_convexity(
         self,
@@ -135,31 +135,9 @@ class BondRiskEngine:
         Returns:
             Convexity measure
         """
-        base_result = self.pricing_engine.price_bond(instrument, curve, as_of)
-        base_price = base_result.dirty_price
-
-        if base_price <= 0:
-            return Decimal("0")
-
-        # Use 10bp shifts
-        shift = Decimal("0.001")
-
-        up_curve = self._shift_curve(curve, shift)
-        down_curve = self._shift_curve(curve, -shift)
-
-        up_result = self.pricing_engine.price_bond(instrument, up_curve, as_of)
-        down_result = self.pricing_engine.price_bond(instrument, down_curve, as_of)
-
-        # Convexity = (P_up + P_down - 2*P_base) / (P_base * dy^2)
-        numerator = up_result.dirty_price + down_result.dirty_price - Decimal("2") * base_price
-        denominator = base_price * shift * shift
-
-        if denominator == 0:
-            return Decimal("0")
-
-        convexity = numerator / denominator
-
-        return convexity.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        measures = self.calculate_risk_measures(instrument, curve, as_of)
+        assert measures.convexity is not None
+        return measures.convexity
 
     def calculate_spread_dv01(
         self,
@@ -186,27 +164,8 @@ class BondRiskEngine:
         Returns:
             Spread DV01 in dollar terms
         """
-        # For floating rate notes, calculate based on spread sensitivity
-        # For fixed rate bonds, spread DV01 approximates the discounted
-        # present value change from a 1bp spread move
-
-        # Price at current rates
-        base_result = self.pricing_engine.price_bond(instrument, curve, as_of)
-        base_price = base_result.dirty_price
-
-        # Apply 1bp spread shift to the curve (same as rate shift for fixed bonds)
-        # For FRNs, we assume the reference rate stays constant and only spread moves
-        shifted_curve = self._shift_curve(curve, self.BP_SHIFT)
-        shifted_result = self.pricing_engine.price_bond(instrument, shifted_curve, as_of)
-        shifted_price = shifted_result.dirty_price
-
-        # Spread DV01 = -dP for +1bp spread (negative because price falls when spread widens)
-        price_change = shifted_price - base_price
-
-        # Scale by position size and face value
-        spread_dv01 = -price_change * position_size * instrument.face_value / Decimal("100")
-
-        return spread_dv01.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+        # The spread shock holds projected coupons fixed, just like the rate shock.
+        return self.calculate_dv01(instrument, curve, as_of, position_size)
 
     # Standard key rate tenors for bucket analysis
     DEFAULT_KEY_RATE_TENORS = [
@@ -245,12 +204,21 @@ class BondRiskEngine:
         Returns:
             List of KeyRateDuration for each tenor bucket
         """
+        valuer = _Valuer(self.pricing_engine, instrument, as_of)
+        return self._key_rates(
+            valuer, curve, valuer.pv(curve), position_size * instrument.face_value, tenors
+        )
+
+    def _key_rates(
+        self,
+        valuer: _Valuer,
+        curve: YieldCurve,
+        base_price: Decimal,
+        notional: Decimal,
+        tenors: list[Decimal] | None = None,
+    ) -> list[KeyRateDuration]:
         if tenors is None:
             tenors = self.DEFAULT_KEY_RATE_TENORS
-
-        # Get base price
-        base_result = self.pricing_engine.price_bond(instrument, curve, as_of)
-        base_price = base_result.dirty_price
 
         if base_price <= 0:
             return []
@@ -258,20 +226,9 @@ class BondRiskEngine:
         key_rate_durations: list[KeyRateDuration] = []
 
         for tenor in tenors:
-            # Shift only this tenor point by 1bp
-            shifted_curve = self._shift_single_tenor(curve, tenor, self.BP_SHIFT)
-            shifted_result = self.pricing_engine.price_bond(instrument, shifted_curve, as_of)
-            shifted_price = shifted_result.dirty_price
-
-            # Calculate key rate duration at this tenor
-            # KRD = -(dP/P) / dy for this specific tenor
-            price_change = shifted_price - base_price
-
-            # Duration contribution (percentage sensitivity)
-            krd = -price_change / (base_price * self.BP_SHIFT)
-
-            # DV01 contribution (dollar sensitivity)
-            krd_dv01 = -price_change * position_size * instrument.face_value / Decimal("100")
+            up = valuer.pv(self._shift_single_tenor(curve, tenor, _BP))
+            down = valuer.pv(self._shift_single_tenor(curve, tenor, -_BP))
+            krd_dv01, krd, _ = _central_risk(base_price, up, down, notional)
 
             key_rate_durations.append(
                 KeyRateDuration(
@@ -371,23 +328,21 @@ class BondRiskEngine:
         Returns:
             RiskMeasures with DV01, duration, convexity, spread_dv01, and optionally KRDs
         """
-        dv01 = self.calculate_dv01(instrument, curve, as_of, position_size)
-        duration = self.calculate_duration(instrument, curve, as_of)
-        convexity = self.calculate_convexity(instrument, curve, as_of)
-        spread_dv01 = self.calculate_spread_dv01(instrument, curve, as_of, position_size)
-
-        key_rate_durations = None
-        if include_key_rate_durations:
-            key_rate_durations = self.calculate_key_rate_durations(
-                instrument, curve, as_of, position_size
-            )
-
+        valuer = _Valuer(self.pricing_engine, instrument, as_of)
+        notional = position_size * instrument.face_value
+        base = valuer.pv(curve)
+        up = valuer.pv(self._shift_curve(curve, _BP))
+        down = valuer.pv(self._shift_curve(curve, -_BP))
+        dv01, duration, convexity = _central_risk(base, up, down, notional)
+        dv01 = dv01.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
         return RiskMeasures(
             dv01=dv01,
-            duration=duration,
-            convexity=convexity,
-            spread_dv01=spread_dv01,
-            key_rate_durations=key_rate_durations,
+            duration=duration.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP),
+            convexity=convexity.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+            spread_dv01=dv01,
+            key_rate_durations=self._key_rates(valuer, curve, base, notional)
+            if include_key_rate_durations
+            else None,
         )
 
     def run_scenario(
@@ -410,20 +365,10 @@ class BondRiskEngine:
         Returns:
             Scenario P&L in dollar terms
         """
-        # Base price
-        base_result = self.pricing_engine.price_bond(instrument, curve, as_of)
-        base_value = (
-            base_result.dirty_price * position_size * instrument.face_value / Decimal("100")
-        )
-
-        # Shifted price
+        valuer = _Valuer(self.pricing_engine, instrument, as_of)
         shifted_curve = self._apply_scenario_shift(curve, shift)
-        shifted_result = self.pricing_engine.price_bond(instrument, shifted_curve, as_of)
-        shifted_value = (
-            shifted_result.dirty_price * position_size * instrument.face_value / Decimal("100")
-        )
-
-        pnl = shifted_value - base_value
+        scale = position_size * instrument.face_value / _REF_FACE
+        pnl = (valuer.pv(shifted_curve) - valuer.pv(curve)) * scale
         return pnl.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
     def run_parallel_shift_ladder(
@@ -448,17 +393,14 @@ class BondRiskEngine:
         """
         if shifts_bp is None:
             shifts_bp = [-100, -50, -25, -10, 10, 25, 50, 100]
+        valuer = _Valuer(self.pricing_engine, instrument, as_of)
+        base = valuer.pv(curve)
+        scale = position_size * instrument.face_value / _REF_FACE
         results: dict[int, Decimal] = {}
-
         for shift_bp in shifts_bp:
-            shift = ScenarioShift(
-                name=f"{shift_bp:+d}bp",
-                shift_type="parallel",
-                magnitude=Decimal(shift_bp),
-            )
-            pnl = self.run_scenario(instrument, curve, shift, as_of, position_size)
-            results[shift_bp] = pnl
-
+            shifted = self._shift_curve(curve, Decimal(shift_bp) * _BP)
+            pnl = (valuer.pv(shifted) - base) * scale
+            results[shift_bp] = pnl.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         return results
 
     def _shift_curve(self, curve: YieldCurve, shift: Decimal) -> YieldCurve:

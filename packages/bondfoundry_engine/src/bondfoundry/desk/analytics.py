@@ -42,6 +42,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from ..domain.entities import CurvePoint, PricingResult, ScenarioShift, YieldCurve
 from ..engines import BondPricingEngine, BondRiskEngine, CashflowEngine
 from ..engines.cashflow import coupon_schedule
+from ..engines.risk import _BP, _REF_FACE, _central_risk, _Valuer
 from ..models.instrument import (
     CouponFrequency,
     DayCountConvention,
@@ -303,34 +304,12 @@ def yield_from_price(
     }
 
 
-_REF_FACE = Decimal("100000000")  # internal face for full-precision PVs
-_BP = Decimal("0.0001")
-
-
 def _shift(curve: YieldCurve, bumps: dict[int, Decimal] | Decimal) -> YieldCurve:
     pts = []
     for i, p in enumerate(curve.points):
         b = bumps if isinstance(bumps, Decimal) else bumps.get(i, Decimal("0"))
         pts.append(CurvePoint(term=p.term, rate=p.rate + b, maturity_date=p.maturity_date))
     return YieldCurve(date=curve.date, currency=curve.currency, points=pts, type=curve.type)
-
-
-class _Valuer:
-    """Dirty PV of ``_REF_FACE`` face, reusing one cashflow schedule."""
-
-    def __init__(self, terms: BondTerms, valuation_date: date) -> None:
-        self.inst = build_instrument(
-            terms.model_copy(update={"face_value": _REF_FACE}), valuation_date
-        )
-        self.settle = default_settlement(valuation_date)
-        flows = _cashflow_engine.generate_cashflows(self.inst, self.settle)
-        self.schedule = _pricing_engine._schedule(flows, self.settle, self.inst)
-
-    def pv(self, curve: YieldCurve) -> Decimal:
-        return self.discounted_pv(curve.discount_factor)
-
-    def discounted_pv(self, discount: Callable[[Decimal], Decimal]) -> Decimal:
-        return _pricing_engine._discount_schedule(self.schedule, discount)
 
 
 def _cached_discounts(curve: YieldCurve) -> Callable[[Decimal], Decimal]:
@@ -362,7 +341,7 @@ class BatchMarket:
         # Quote and reference face have independently rounded coupon amounts.
         # Share the dates and discounts, not the rounded cash amounts.
         inst = build_instrument(terms, self.valuation_date)
-        v = _Valuer(terms, self.valuation_date)
+        v = _Valuer(_pricing_engine, inst, self.valuation_date)
         result = _pricing_engine._price_bond(inst, self.base, self.valuation_date, v.settle)
         return _price_result(terms, self.valuation_date, v.settle, result), _risk_result(
             terms,
@@ -383,7 +362,7 @@ def risk(
     include_key_rate_durations: bool = False,
 ) -> dict[str, Any]:
     """DV01, modified duration, convexity and optional key-rate durations (central differences)."""
-    v = _Valuer(terms, valuation_date)
+    v = _Valuer(_pricing_engine, build_instrument(terms, valuation_date), valuation_date)
     curve = build_curve(market, valuation_date, terms.currency)
     pv0 = v.pv(curve)
     pv_up, pv_dn = v.pv(_shift(curve, _BP)), v.pv(_shift(curve, -_BP))
@@ -414,9 +393,8 @@ def _risk_result(
     krds: list[dict[str, str | None]] | None,
 ) -> dict[str, Any]:
     scale = notional / _REF_FACE
-    dv01 = (pv_dn - pv_up) / 2 * scale
-    duration = (pv_dn - pv_up) / (2 * pv0 * _BP)
-    convexity = (pv_up + pv_dn - 2 * pv0) / (pv0 * _BP * _BP)
+    dv01, duration, convexity = _central_risk(pv0, pv_up, pv_dn, notional)
+
     return {
         "isin": terms.isin,
         "currency": terms.currency.upper(),
@@ -462,7 +440,7 @@ def scenario(
     notional: Decimal = Decimal("1000000"),
 ) -> dict[str, Any]:
     """Full-revaluation P&L of a curve shock (parallel / twist / butterfly) on a position."""
-    v = _Valuer(terms, valuation_date)
+    v = _Valuer(_pricing_engine, build_instrument(terms, valuation_date), valuation_date)
     curve = build_curve(market, valuation_date, terms.currency)
     shift = ScenarioShift(
         name=f"{shift_type} {shift_bp:+d}bp", shift_type=shift_type, magnitude=Decimal(shift_bp)
@@ -490,7 +468,7 @@ def shift_ladder(
     notional: Decimal = Decimal("1000000"),
 ) -> dict[str, Any]:
     """Full-revaluation P&L across a fan of parallel shifts (default -100..+100bp)."""
-    v = _Valuer(terms, valuation_date)
+    v = _Valuer(_pricing_engine, build_instrument(terms, valuation_date), valuation_date)
     curve = build_curve(market, valuation_date, terms.currency)
     pv0 = v.pv(curve)
     scale = notional / _REF_FACE
