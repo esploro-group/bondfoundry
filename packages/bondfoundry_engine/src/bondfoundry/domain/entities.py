@@ -3,6 +3,7 @@
 from datetime import date
 from decimal import Decimal
 from enum import Enum
+from itertools import pairwise
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -81,6 +82,27 @@ class CurvePoint(BaseModel):
         return self.rate * 100
 
 
+Compounding = Literal["annual", "semiannual", "continuous"]
+Interpolation = Literal["linear_zero", "log_linear_discount"]
+CurveDayCount = Literal["ACT/365", "ACT/360"]
+
+
+def _continuous(rate: Decimal, convention: Compounding) -> Decimal:
+    if convention == "continuous":
+        return rate
+    frequency = 2 if convention == "semiannual" else 1
+    if rate <= -frequency:
+        raise ValueError("compounded rate must have a positive accumulation factor")
+    return frequency * (1 + rate / frequency).ln()
+
+
+def _quoted(rate: Decimal, convention: Compounding) -> Decimal:
+    if convention == "continuous":
+        return rate
+    frequency = 2 if convention == "semiannual" else 1
+    return frequency * ((rate / frequency).exp() - 1)
+
+
 class YieldCurve(BaseModel):
     """Yield curve with interpolation capabilities."""
 
@@ -91,48 +113,42 @@ class YieldCurve(BaseModel):
     points: list[CurvePoint] = Field(min_length=1)
     type: Literal["PAR", "ZERO", "SPOT", "FORWARD"] = "PAR"
 
+    compounding: Compounding = "annual"
+    interpolation: Interpolation = "linear_zero"
+    # Without an explicit curve clock the legacy engine uses the bond's day count.
+    day_count: CurveDayCount | None = None
+
     @property
     def terms(self) -> list[Decimal]:
         """Get all terms in ascending order."""
-        return sorted([p.term for p in self.points])
+        return sorted(p.term for p in self.points)
 
     def get_rate(self, term: Decimal) -> Decimal:
-        """Get interpolated rate for a given term."""
-        # Simple linear interpolation for now
-        # In production, would use more sophisticated methods
-
-        sorted_points = sorted(self.points, key=lambda p: p.term)
-
-        # Exact match
-        for point in sorted_points:
-            if point.term == term:
-                return point.rate
-
-        # Find surrounding points
-        lower_point = None
-        upper_point = None
-
-        for point in sorted_points:
-            if point.term < term:
-                lower_point = point
-            elif point.term > term and upper_point is None:
-                upper_point = point
-                break
-
-        # Extrapolation
-        if lower_point is None:
-            return sorted_points[0].rate
-        if upper_point is None:
-            return sorted_points[-1].rate
-
-        # Linear interpolation
-        weight = (term - lower_point.term) / (upper_point.term - lower_point.term)
-        return lower_point.rate + weight * (upper_point.rate - lower_point.rate)
+        """Interpolate in the chosen space; extrapolate flat zero rates at both ends."""
+        points = sorted(self.points, key=lambda p: p.term)
+        if term <= points[0].term:
+            return points[0].rate
+        for left, right in pairwise(points):
+            if term == right.term:
+                return right.rate
+            if term < right.term:
+                weight = (term - left.term) / (right.term - left.term)
+                if self.interpolation == "linear_zero":
+                    return left.rate + weight * (right.rate - left.rate)
+                # -log D(t) = t times the continuously compounded zero rate.
+                start = left.term * _continuous(left.rate, self.compounding)
+                end = right.term * _continuous(right.rate, self.compounding)
+                return _quoted((start + weight * (end - start)) / term, self.compounding)
+        return points[-1].rate
 
     def discount_factor(self, term: Decimal, *, spread: Decimal = Decimal(0)) -> Decimal:
-        """Discount at the interpolated annual zero rate plus an optional decimal spread."""
+        """Apply the spread in the same convention as the interpolated zero."""
         rate = self.get_rate(term) + spread
-        return Decimal(1) / ((Decimal(1) + rate) ** term)
+        if self.compounding == "annual":
+            if rate <= -1:
+                raise ValueError("annual rate must exceed -100%")
+            return Decimal(1) / ((Decimal(1) + rate) ** term)
+        return (-term * _continuous(rate, self.compounding)).exp()
 
 
 class ScenarioShift(BaseModel):

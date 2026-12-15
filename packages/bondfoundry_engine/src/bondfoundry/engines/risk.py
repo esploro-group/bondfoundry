@@ -345,12 +345,7 @@ class BondRiskEngine:
                 )
             )
 
-        return YieldCurve(
-            date=curve.date,
-            currency=curve.currency,
-            points=shifted_points,
-            type=curve.type,
-        )
+        return curve.model_copy(update={"points": shifted_points})
 
     def calculate_risk_measures(
         self,
@@ -466,12 +461,7 @@ class BondRiskEngine:
             for p in curve.points
         ]
 
-        return YieldCurve(
-            date=curve.date,
-            currency=curve.currency,
-            points=shifted_points,
-            type=curve.type,
-        )
+        return curve.model_copy(update={"points": shifted_points})
 
     def _apply_scenario_shift(
         self,
@@ -508,12 +498,7 @@ class BondRiskEngine:
                         maturity_date=p.maturity_date,
                     )
                 )
-            return YieldCurve(
-                date=curve.date,
-                currency=curve.currency,
-                points=shifted_points,
-                type=curve.type,
-            )
+            return curve.model_copy(update={"points": shifted_points})
 
         elif shift.shift_type == "butterfly":
             # Butterfly: middle of curve moves opposite to wings
@@ -539,12 +524,7 @@ class BondRiskEngine:
                         maturity_date=p.maturity_date,
                     )
                 )
-            return YieldCurve(
-                date=curve.date,
-                currency=curve.currency,
-                points=shifted_points,
-                type=curve.type,
-            )
+            return curve.model_copy(update={"points": shifted_points})
 
         elif shift.shift_type == "custom" and shift.term_structure:
             # Custom shift with term-specific adjustments
@@ -559,12 +539,7 @@ class BondRiskEngine:
                         maturity_date=p.maturity_date,
                     )
                 )
-            return YieldCurve(
-                date=curve.date,
-                currency=curve.currency,
-                points=shifted_points,
-                type=curve.type,
-            )
+            return curve.model_copy(update={"points": shifted_points})
 
         else:
             # Default to parallel
