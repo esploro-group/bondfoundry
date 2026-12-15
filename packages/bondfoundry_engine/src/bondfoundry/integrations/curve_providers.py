@@ -2,15 +2,17 @@
 
 import csv
 import logging
+import re
 from abc import ABC, abstractmethod
-from datetime import date, timedelta
-from decimal import Decimal
+from datetime import date, datetime, timedelta
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
 import httpx
 
 from ..domain.entities import CurvePoint, YieldCurve
+from ..engines.curves import CurveConstruction, ParQuote, bootstrap_curve
 from ..models.curve import CurveSource
 
 logger = logging.getLogger(__name__)
@@ -98,7 +100,14 @@ class ECBCurveProvider(BaseCurveProvider):
             if not points:
                 return None
 
-            return self._create_yield_curve(curve_date, currency, points, "PAR")
+            return YieldCurve(
+                date=curve_date,
+                currency=currency,
+                points=points,
+                type="SPOT",
+                compounding="continuous",
+                day_count="ACT/365",
+            )
 
         except Exception as e:
             logger.error(f"Error fetching ECB curve for {curve_date}: {e}")
@@ -124,7 +133,7 @@ class ECBCurveProvider(BaseCurveProvider):
         """Fetch curve data from ECB API."""
         points: list[CurvePoint] = []
 
-        # ECB SDW key format: YC.B.U2.EUR.4F.G_N_A.SV_C_YM.{TENOR}
+        # ECB SDW key format: YC.B.U2.EUR.4F.G_N_A.SV_C_YM.SR_{TENOR}
         # B = Business, U2 = Euro Area, EUR = Currency
         # 4F = Daily, G_N_A = Government bonds (AAA-rated)
         # SV_C_YM = Spot rate, Continuously compounded, Yield to Maturity
@@ -132,7 +141,7 @@ class ECBCurveProvider(BaseCurveProvider):
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             for tenor_name, tenor_years in self.TENORS.items():
                 try:
-                    key = f"B.U2.EUR.4F.G_N_A.SV_C_YM.{tenor_name}"
+                    key = f"B.U2.EUR.4F.G_N_A.SV_C_YM.SR_{tenor_name}"
                     url = f"{self.base_url}/{self.DATASET}/{key}"
 
                     params = {
@@ -194,6 +203,74 @@ class ECBCurveProvider(BaseCurveProvider):
             logger.debug(f"Error parsing ECB response: {e}")
 
         return None
+
+
+class USTCurveProvider(BaseCurveProvider):
+    """Bootstrap USD zeros from Treasury's annual daily par-yield CSV files."""
+
+    source = CurveSource.UST
+    default_currency = "USD"
+    BASE_URL = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates"
+
+    def __init__(self, base_url: str = BASE_URL, timeout: float = 30.0) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.timeout = timeout
+
+    @staticmethod
+    def from_csv(text: str, curve_date: date) -> CurveConstruction | None:
+        """Select exactly one observation date. Missing tenors are not zero yields."""
+        for row in csv.DictReader(text.lstrip("\ufeff").splitlines()):
+            if datetime.strptime(row["Date"], "%m/%d/%Y").date() != curve_date:
+                continue
+            quotes = []
+            for label, value in row.items():
+                match = re.fullmatch(r"([0-9]+) (Mo|Yr)", label)
+                if not match or not value or value.strip() in ("", "N/A"):
+                    continue
+                months = int(match[1]) * (12 if match[2] == "Yr" else 1)
+                quotes.append(ParQuote(months=months, rate=Decimal(value) / 100))
+            if quotes:
+                return bootstrap_curve(curve_date, "USD", quotes, source=CurveSource.UST.value)
+            break
+        return None
+
+    async def _fetch_year(self, year: int) -> str:
+        url = (
+            f"{self.base_url}/daily-treasury-rates.csv/{year}/all"
+            f"?type=daily_treasury_yield_curve&field_tdr_date_value={year}&page&_format=csv"
+        )
+        async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
+            response = await client.get(url)
+            response.raise_for_status()
+            return response.text
+
+    async def _lookup(self, currency: str, start: date, days: int) -> YieldCurve | None:
+        if currency != "USD":
+            return None
+        year = None
+        text = ""
+        for offset in range(days):
+            target = start - timedelta(days=offset)
+            try:
+                if year != target.year:
+                    year = target.year
+                    text = ""
+                    text = await self._fetch_year(year)
+                result = self.from_csv(text, target)
+                if result:
+                    return result.curve
+            except httpx.HTTPError as exc:
+                logger.warning("Treasury download failed for %s: %s", year, exc)
+            except (ValueError, InvalidOperation, KeyError, TypeError, csv.Error) as exc:
+                logger.warning("Invalid Treasury data for %s: %s", target, exc)
+                return None
+        return None
+
+    async def get_curve(self, curve_date: date, currency: str) -> YieldCurve | None:
+        return await self._lookup(currency, curve_date, 1)
+
+    async def get_latest_curve(self, currency: str) -> YieldCurve | None:
+        return await self._lookup(currency, date.today(), 7)
 
 
 class StaticCSVCurveProvider(BaseCurveProvider):

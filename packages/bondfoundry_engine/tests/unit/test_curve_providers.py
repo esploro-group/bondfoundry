@@ -6,11 +6,13 @@ from decimal import Decimal
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
+import httpx
 import pytest
 from bondfoundry.integrations.curve_providers import (
     ECBCurveProvider,
     MockCurveProvider,
     StaticCSVCurveProvider,
+    USTCurveProvider,
 )
 
 
@@ -220,15 +222,11 @@ class TestECBCurveProvider:
             mock_instance = AsyncMock()
             mock_client.return_value.__aenter__.return_value = mock_instance
 
-            mock_get = AsyncMock()
-            mock_get.return_value.status_code = 200
-            mock_get.return_value.json.return_value = mock_response
-            mock_instance.get = mock_get
-
-            await provider.get_curve(date(2024, 1, 15), "EUR")
-
-            # The curve might be None or have points depending on mock
-            # Main thing is it doesn't crash
+            mock_instance.get.return_value = httpx.Response(200, json=mock_response)
+            curve = await provider.get_curve(date(2024, 1, 15), "EUR")
+            assert mock_instance.get.await_args_list[0].args[0].endswith("SV_C_YM.SR_3M")
+            assert curve.type == "SPOT" and curve.compounding == "continuous"
+            assert curve.discount_factor(Decimal(2)) == Decimal("-0.07").exp()
 
     def test_parse_ecb_response_valid(self):
         """Test parsing valid ECB response."""
@@ -307,3 +305,30 @@ class TestYieldCurveInterpolation:
         expected = Decimal("1") / (Decimal("1") + rate_1y)
 
         assert abs(df - expected) < Decimal("0.000001")
+
+
+@pytest.mark.asyncio
+async def test_ust_curve_recorded_par_yields():
+    # Header and 16 December observation from the Treasury 2024 daily par CSV.
+    text = (Path(__file__).parents[1] / "fixtures/ust_par_2024-12-16.csv").read_text()
+    provider = USTCurveProvider()
+    start = date(2024, 12, 16)
+    with patch.object(provider, "_fetch_year", return_value=text) as fetch:
+        assert await provider.get_curve(start, "EUR") is None
+        fetch.assert_not_awaited()
+        curve = await provider.get_curve(start, "USD")
+        fetch.assert_awaited_once_with(2024)
+        assert await provider.get_curve(date(2024, 12, 15), "USD") is None
+    result = provider.from_csv(text, start)
+    assert result.source == "ust" and result.curve == curve
+    assert curve.type == "ZERO" and curve.compounding == "continuous"
+    assert len(curve.points) == 13
+    assert result.quotes[0].rate == Decimal(".0443")
+    assert result.quotes[-1].rate == Decimal(".0460")
+    for quote in result.quotes:
+        coupons = Decimal(0)
+        for m in range(min(6, quote.months), quote.months + 1, 6):
+            payment = date(2024 + (11 + m) // 12, (11 + m) % 12 + 1, 16)
+            df = curve.discount_factor(Decimal((payment - start).days) / 365)
+            coupons += df * min(6, m) / 12
+        assert abs((1 - df) / coupons - quote.rate) < Decimal("1e-10")

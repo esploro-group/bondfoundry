@@ -7,6 +7,7 @@ from .curve_providers import (
     MockCurveProvider,
     RefinitivCurveProvider,
     StaticCSVCurveProvider,
+    USTCurveProvider,
 )
 
 __all__ = [
@@ -16,4 +17,5 @@ __all__ = [
     "MockCurveProvider",
     "RefinitivCurveProvider",
     "StaticCSVCurveProvider",
+    "USTCurveProvider",
 ]
