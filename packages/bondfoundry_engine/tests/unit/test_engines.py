@@ -157,6 +157,37 @@ class TestCashflowEngine:
         # Should be close to zero (or full period if just after)
         assert accrued >= Decimal("0")
 
+    @pytest.mark.parametrize(
+        ("start", "end", "expected"),
+        [
+            (date(2003, 11, 1), date(2004, 5, 1), Decimal(61) / 365 + Decimal(121) / 366),
+            (date(2026, 1, 15), date(2028, 1, 15), Decimal(351) / 365 + 1 + Decimal(14) / 366),
+            (date(2025, 1, 1), date(2025, 7, 1), Decimal(181) / 365),
+            (date(2024, 2, 28), date(2024, 3, 1), Decimal(2) / 366),
+            (date(2024, 12, 31), date(2025, 1, 1), Decimal(1) / 366),
+            (date(2024, 1, 1), date(2024, 1, 1), Decimal(0)),
+        ],
+    )
+    def test_year_fraction_act_act_isda(self, start: date, end: date, expected: Decimal) -> None:
+        engine = CashflowEngine()
+        assert engine.year_fraction(start, end, DayCountConvention.ACT_ACT) == expected
+        assert engine.year_fraction(end, start, DayCountConvention.ACT_ACT) == -expected
+
+    @pytest.mark.parametrize(
+        ("start", "end"),
+        [
+            (date(2003, 11, 1), date(2004, 5, 1)),
+            (date(2026, 1, 15), date(2028, 1, 15)),
+            (date(2024, 2, 29), date(2030, 1, 1)),
+        ],
+    )
+    def test_year_fraction_act_act_matches_quantlib(self, start: date, end: date) -> None:
+        ql = pytest.importorskip("QuantLib")
+        isda = ql.ActualActual(ql.ActualActual.ISDA)
+        expected = isda.yearFraction(ql.Date.from_date(start), ql.Date.from_date(end))
+        actual = CashflowEngine().year_fraction(start, end, DayCountConvention.ACT_ACT)
+        assert float(actual) == pytest.approx(expected, abs=1e-14)
+
     def test_year_fraction_act_360(self):
         """Test year fraction with ACT/360."""
         engine = CashflowEngine()

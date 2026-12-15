@@ -401,14 +401,24 @@ class CashflowEngine:
         Returns:
             Fraction of year as Decimal
         """
-        days = self._day_count(start_date, end_date, convention)
-
         if convention == DayCountConvention.ACT_ACT:
-            # Use actual days in year
-            year_days = 366 if self._is_leap_year(end_date.year) else 365
-            return Decimal(days) / Decimal(year_days)
+            # ACT/ACT ISDA: each day in [start, end) belongs to its own calendar year.
+            if end_date < start_date:
+                return -self.year_fraction(end_date, start_date, convention)
 
-        elif convention == DayCountConvention.ACT_360:
+            start_days = 366 if self._is_leap_year(start_date.year) else 365
+            if start_date.year == end_date.year:
+                return Decimal((end_date - start_date).days) / start_days
+
+            # Each complete intervening year contributes exactly one.
+            first = (date(start_date.year + 1, 1, 1) - start_date).days
+            whole_years = end_date.year - start_date.year - 1
+            last = (end_date - date(end_date.year, 1, 1)).days
+            end_days = 366 if self._is_leap_year(end_date.year) else 365
+            return Decimal(first) / start_days + whole_years + Decimal(last) / end_days
+
+        days = self._day_count(start_date, end_date, convention)
+        if convention == DayCountConvention.ACT_360:
             return Decimal(days) / Decimal(360)
 
         elif convention == DayCountConvention.ACT_365:

@@ -360,7 +360,8 @@ uv run bondfoundry-desk spreads --coupon 4.25 --maturity 2033-11-15 --clean-pric
   --curves examples/data/demo_curves.csv --valuation-date 2024-12-16 --json
 ```
 
-This example returns `g_spread_bp` 31.5580 and `z_spread_bp` 30.2412.
+With the default ACT/ACT (ISDA) discounting, this example returns `g_spread_bp`
+31.7684 and `z_spread_bp` 30.4517.
 Add `--swap-curves` with a second CSV in either supported curve layout for
 I-spread. The CLI reports the file name and, for dated curves, the latest
 observation on or before valuation for the bond currency. A flat yield in

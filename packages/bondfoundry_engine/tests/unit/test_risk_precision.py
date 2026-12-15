@@ -19,9 +19,9 @@ SIZE = Decimal("10000")  # 1 million on face 100
 
 @pytest.fixture(
     params=[
-        ("2025-06-30", "50.74", "0.4992", "0.73"),
-        ("2029-12-31", "431.96", "4.3266", "24.30"),
-        ("2054-05-15", "1512.12", "16.2593", "382.15"),
+        ("2025-06-30", "50.73", "0.4991", "0.73"),
+        ("2029-12-31", "431.80", "4.3246", "24.28"),
+        ("2054-05-15", "1512.30", "16.2576", "381.97"),
     ]
 )
 def bond(request):
@@ -96,7 +96,7 @@ def test_ladder_reprices_actual_shocks_on_nonstandard_face():
     ladder = BondRiskEngine().run_parallel_shift_ladder(inst, curve, AS_OF, shifts, Decimal("1000"))
     assert ladder == {row["shift_bp"]: Decimal(row["pnl"]) for row in desk["ladder"]}
     # Pin the existing desk result as well as comparing two callers of the shared valuer.
-    assert ladder[1] == Decimal("-1526.60")
+    assert ladder[1] == Decimal("-1526.78")
     shift = ScenarioShift(name="+25bp", shift_type="parallel", magnitude=Decimal(25))
     assert BondRiskEngine().run_scenario(inst, curve, shift, AS_OF, Decimal("1000")) == ladder[25]
     assert inst.face_value == Decimal("1000")
