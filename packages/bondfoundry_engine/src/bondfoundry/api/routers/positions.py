@@ -95,7 +95,7 @@ async def get_position_summary(
     as_of_date = (
         date_class.fromisoformat(as_of)
         if as_of
-        else await _get_latest_date(repository, portfolio_id)
+        else await _get_latest_date(repository, portfolio_id, tenant_id=actor.tenant_id)
     )
 
     if not as_of_date:
@@ -104,7 +104,12 @@ async def get_position_summary(
             detail=f"No positions found for portfolio {portfolio_id}",
         )
 
-    positions = await repository.get_by_portfolio_and_date(portfolio_id, as_of_date)
+    positions = await repository.get_by_portfolio_and_date(
+        portfolio_id, as_of_date, tenant_id=actor.tenant_id
+    )
+
+    if not positions:
+        await _require_visible_portfolio(repository, portfolio_id, tenant_id=actor.tenant_id)
 
     total_positions = len(positions)
     active_positions = len([p for p in positions if abs(p.quantity) > 0.01])
@@ -141,7 +146,7 @@ async def get_position(
     as_of_date = (
         date_class.fromisoformat(as_of)
         if as_of
-        else await _get_latest_date(repository, portfolio_id)
+        else await _get_latest_date(repository, portfolio_id, tenant_id=actor.tenant_id)
     )
 
     if not as_of_date:
@@ -150,7 +155,9 @@ async def get_position(
             detail=f"No positions found for portfolio {portfolio_id}",
         )
 
-    position = await repository.get_by_portfolio_isin_date(portfolio_id, isin, as_of_date)
+    position = await repository.get_by_portfolio_isin_date(
+        portfolio_id, isin, as_of_date, tenant_id=actor.tenant_id
+    )
 
     if not position:
         raise HTTPException(
@@ -193,13 +200,29 @@ async def get_position_history(
             detail="Start date must be before or equal to end date",
         )
 
-    positions = await repository.get_position_history(portfolio_id, isin, start, end)
+    positions = await repository.get_position_history(
+        portfolio_id, isin, start, end, tenant_id=actor.tenant_id
+    )
+
+    if not positions:
+        await _require_visible_portfolio(repository, portfolio_id, tenant_id=actor.tenant_id)
 
     return [PositionResponse.model_validate(position) for position in positions]
 
 
+async def _require_visible_portfolio(
+    repository: PositionRepositoryDep, portfolio_id: str, *, tenant_id: str
+) -> None:
+    """An empty date range is valid only if the tenant has positions on some date."""
+    if not await repository.has_positions(portfolio_id, tenant_id=tenant_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No positions found for portfolio {portfolio_id}",
+        )
+
+
 async def _get_latest_date(
-    repository: PositionRepositoryDep, portfolio_id: str, *, tenant_id: str | None = None
+    repository: PositionRepositoryDep, portfolio_id: str, *, tenant_id: str
 ) -> date | None:
     """Get the latest position date for a portfolio."""
     # Simplified - in production would use a proper query

@@ -3,7 +3,7 @@
 from datetime import date
 from typing import Any
 
-from sqlalchemy import and_, desc, func, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -16,6 +16,13 @@ class PositionRepository(BaseRepository[Position]):
 
     def __init__(self, session: AsyncSession):
         super().__init__(session, Position)
+
+    async def has_positions(self, portfolio_id: str, *, tenant_id: str) -> bool:
+        """Check for positions on any date without loading the portfolio."""
+        stmt = select(self.model.id).where(
+            self.model.portfolio_id == portfolio_id, self.model.tenant_id == tenant_id
+        )
+        return bool(await self.session.scalar(select(stmt.exists())))
 
     async def get_by_portfolio_and_date(
         self, portfolio_id: str, as_of: date, limit: int = 1000, *, tenant_id: str | None = None
@@ -32,20 +39,17 @@ class PositionRepository(BaseRepository[Position]):
         return list(result.scalars().all())
 
     async def get_by_portfolio_isin_date(
-        self, portfolio_id: str, isin: str, as_of: date
+        self, portfolio_id: str, isin: str, as_of: date, *, tenant_id: str | None = None
     ) -> Position | None:
         """Get specific position by portfolio, ISIN, and date."""
-        result = await self.session.execute(
-            select(self.model)
-            .options(selectinload(self.model.instrument))
-            .where(
-                and_(
-                    self.model.portfolio_id == portfolio_id,
-                    self.model.isin == isin,
-                    self.model.as_of == as_of,
-                )
-            )
+        stmt = select(self.model).where(
+            self.model.portfolio_id == portfolio_id,
+            self.model.isin == isin,
+            self.model.as_of == as_of,
         )
+        if tenant_id is not None:
+            stmt = stmt.where(self.model.tenant_id == tenant_id)
+        result = await self.session.execute(stmt.options(selectinload(self.model.instrument)))
         return result.scalar_one_or_none()
 
     async def get_active_positions(
@@ -106,20 +110,24 @@ class PositionRepository(BaseRepository[Position]):
             return await self.create(portfolio_id=portfolio_id, isin=isin, as_of=as_of, **kwargs)
 
     async def get_position_history(
-        self, portfolio_id: str, isin: str, start_date: date, end_date: date
+        self,
+        portfolio_id: str,
+        isin: str,
+        start_date: date,
+        end_date: date,
+        *,
+        tenant_id: str | None = None,
     ) -> list[Position]:
         """Get position history for a specific instrument."""
+        stmt = select(self.model).where(
+            self.model.portfolio_id == portfolio_id,
+            self.model.isin == isin,
+            self.model.as_of >= start_date,
+            self.model.as_of <= end_date,
+        )
+        if tenant_id is not None:
+            stmt = stmt.where(self.model.tenant_id == tenant_id)
         result = await self.session.execute(
-            select(self.model)
-            .options(selectinload(self.model.instrument))
-            .where(
-                and_(
-                    self.model.portfolio_id == portfolio_id,
-                    self.model.isin == isin,
-                    self.model.as_of >= start_date,
-                    self.model.as_of <= end_date,
-                )
-            )
-            .order_by(self.model.as_of)
+            stmt.options(selectinload(self.model.instrument)).order_by(self.model.as_of)
         )
         return list(result.scalars().all())
