@@ -1,9 +1,9 @@
 """Instrument API schemas."""
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ..models.instrument import (
     CouponFrequency,
@@ -124,6 +124,12 @@ class InstrumentResponse(InstrumentBase):
     isin: str = Field(description="ISIN identifier")
     created_at: date = Field(description="Creation timestamp")
     updated_at: date = Field(description="Last update timestamp")
+
+    @field_validator("created_at", "updated_at", mode="before")
+    @classmethod
+    def timestamp_to_date(cls, value: object) -> object:
+        """Keep the date-only API representation of ORM timestamps."""
+        return value.date() if isinstance(value, datetime) else value
 
 
 class InstrumentSearch(BaseModel):
