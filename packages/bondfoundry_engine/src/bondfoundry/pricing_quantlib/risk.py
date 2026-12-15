@@ -46,7 +46,7 @@ class QuantLibBondRiskEngine:
         conv = convention_for_currency(currency, sector=sector)
         ql.Settings.instance().evaluationDate = _to_ql_date(ql, as_of)
         calendar = _resolve_calendar(ql, conv.calendar.value)
-        day_count = _resolve_day_count(ql, conv.day_count.value)
+        day_count = _resolve_day_count(ql, conv.discount_day_count.value)
 
         bond = self._build_bond(
             ql,
@@ -90,7 +90,7 @@ class QuantLibBondRiskEngine:
         conv = convention_for_currency(currency, sector=sector)
         ql.Settings.instance().evaluationDate = _to_ql_date(ql, as_of)
         calendar = _resolve_calendar(ql, conv.calendar.value)
-        day_count = _resolve_day_count(ql, conv.day_count.value)
+        day_count = _resolve_day_count(ql, conv.discount_day_count.value)
 
         bond = self._build_bond(
             ql,

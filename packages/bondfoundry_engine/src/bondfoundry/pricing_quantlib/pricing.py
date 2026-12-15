@@ -97,7 +97,8 @@ class QuantLibBondPricingEngine:
             dt = ql.Date.from_date(_add_years(as_of, float(term)))
             dates.append(dt)
             rates.append(float(rate))
-        zero_curve = ql.ZeroCurve(dates, rates, day_count, calendar)
+        curve_day_count = _resolve_day_count(ql, conv.discount_day_count.value)
+        zero_curve = ql.ZeroCurve(dates, rates, curve_day_count, calendar)
         ts_handle = ql.YieldTermStructureHandle(zero_curve)
         bond.setPricingEngine(ql.DiscountingBondEngine(ts_handle))
 

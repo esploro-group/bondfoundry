@@ -27,7 +27,8 @@ from bondfoundry.pricing_quantlib.fx import CSVFXProvider, StaticFXProvider
 
 def test_usd_treasury_convention():
     conv = convention_for_currency("USD")
-    assert conv.day_count is DayCount.ACT_ACT_ISDA
+    # 31 CFR Part 356, Appendix B, I: use actual days in the half-year coupon period.
+    assert conv.day_count is DayCount.ACT_ACT_ICMA
     assert conv.calendar is SettlementCalendar.SIFMA
     assert conv.settlement_days == 1
 
@@ -38,8 +39,9 @@ def test_eur_sovereign_convention():
     assert conv.settlement_days == 2
 
 
-def test_usd_corporate_override():
-    conv = convention_for_currency("USD", sector="CORP")
+@pytest.mark.parametrize("sector", ["CORP", "MUNI"])
+def test_usd_sector_override(sector: str) -> None:
+    conv = convention_for_currency("USD", sector=sector)
     assert conv.day_count is DayCount.THIRTY_360_BOND
 
 

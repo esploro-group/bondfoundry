@@ -44,10 +44,22 @@ class Convention:
     day_count: DayCount
     calendar: SettlementCalendar
     settlement_days: int
+    curve_day_count: DayCount | None = None
+
+    @property
+    def discount_day_count(self) -> DayCount:
+        return self.curve_day_count or self.day_count
 
 
 _CONVENTIONS_BY_CURRENCY: dict[str, Convention] = {
-    "USD": Convention("USD", DayCount.ACT_ACT_ISDA, SettlementCalendar.SIFMA, 1),
+    # ICMA needs coupon reference periods. Keep the USD zero curve on ISDA.
+    "USD": Convention(
+        "USD",
+        DayCount.ACT_ACT_ICMA,
+        SettlementCalendar.SIFMA,
+        1,
+        curve_day_count=DayCount.ACT_ACT_ISDA,
+    ),
     "EUR": Convention("EUR", DayCount.ACT_ACT_ICMA, SettlementCalendar.TARGET2, 2),
     "GBP": Convention("GBP", DayCount.ACT_ACT_ICMA, SettlementCalendar.BANK_OF_ENGLAND, 1),
     "JPY": Convention("JPY", DayCount.ACT_ACT_ISDA, SettlementCalendar.JPX, 2),
