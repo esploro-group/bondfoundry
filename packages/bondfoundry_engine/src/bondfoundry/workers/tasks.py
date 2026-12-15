@@ -345,7 +345,6 @@ def batch_pricing_task(
 
     async def _price() -> dict[str, Any]:
         from bondfoundry.database import get_db_session
-        from bondfoundry.domain.entities import CurvePoint, YieldCurve
         from bondfoundry.engines import BondPricingEngine, CashflowEngine
         from bondfoundry.repositories import CurveRepository, InstrumentRepository
 
@@ -373,16 +372,7 @@ def batch_pricing_task(
                     if not db_curve:
                         errors.append(f"{isin}: No curve found for {instrument.currency}")
                         continue
-                    domain_points = [
-                        CurvePoint(term=p.term, rate=p.rate, maturity_date=p.maturity_date)
-                        for p in db_curve.points
-                    ]
-                    curve = YieldCurve(
-                        date=db_curve.date,
-                        currency=db_curve.currency,
-                        points=domain_points,
-                        type=db_curve.type.value,
-                    )
+                    curve = db_curve.to_domain()
                     result = pricing_engine.price_bond(instrument, curve, valuation_date)
                     results.append(
                         {
@@ -428,7 +418,6 @@ def calculate_portfolio_risk_task(
 
     async def _calc() -> dict[str, Any]:
         from bondfoundry.database import get_db_session
-        from bondfoundry.domain.entities import CurvePoint, YieldCurve
         from bondfoundry.engines import BondPricingEngine, BondRiskEngine, CashflowEngine
         from bondfoundry.repositories import CurveRepository, InstrumentRepository
 
@@ -460,16 +449,7 @@ def calculate_portfolio_risk_task(
                     if not db_curve:
                         errors.append(f"{isin}: No curve found for {instrument.currency}")
                         continue
-                    domain_points = [
-                        CurvePoint(term=p.term, rate=p.rate, maturity_date=p.maturity_date)
-                        for p in db_curve.points
-                    ]
-                    curve = YieldCurve(
-                        date=db_curve.date,
-                        currency=db_curve.currency,
-                        points=domain_points,
-                        type=db_curve.type.value,
-                    )
+                    curve = db_curve.to_domain()
                     measures = risk_engine.calculate_risk_measures(
                         instrument, curve, valuation_date, position_size
                     )

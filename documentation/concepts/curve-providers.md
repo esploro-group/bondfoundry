@@ -6,13 +6,15 @@ description: Yield curve providers — ECB, US Treasury, CSV, Bloomberg, Refinit
 
 BondFoundry ingests yield curves through a common `CurveProvider` protocol. Built-in implementations:
 
-- **ECB** — euro yield curves via the ECB Statistical Data Warehouse API.
-- **US Treasury** — Treasury par yield via fiscaldata.treasury.gov.
+- **ECB** — continuously compounded EUR spot rates via the ECB Data API.
+- **US Treasury** — daily USD par yields from home.treasury.gov, bootstrapped to zero rates.
 - **CSV** — for offline / vendored snapshots.
 
 Planned (M8): Bloomberg BVAL, Refinitiv Eikon.
 
-Each provider produces a `YieldCurve` with `date`, `currency`, `type` (zero / par / forward), and a list of `CurvePoint(term, rate, maturity_date)`.
+See [Building discount curves](discount-curves.md) for conventions and a sparse example.
+
+Each provider produces a `YieldCurve` with `date`, `currency`, `type` (zero / spot / par / forward), and a list of `CurvePoint(term, rate, maturity_date)`.
 
 Curves persist in `curves` + `curve_points`. The MCP `ingest_curve` tool (T1) enqueues a fastworker job that fetches + writes; the engine reads via `CurveRepository.get_latest_curve(currency)`.
 

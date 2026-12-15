@@ -113,3 +113,68 @@ def test_curve_missing_coupon_uses_log_discount_by_default():
     weight = (t - t1) / (t2 - t1)
     expected = curve.discount_factor(t1) ** (1 - weight) * curve.discount_factor(t2) ** weight
     assert abs(curve.discount_factor(t) - expected) < D("1e-15")
+
+
+def test_curve_storage_preserves_conventions() -> None:
+    from bondfoundry.models.curve import Curve, CurveSource, CurveType
+    from bondfoundry.models.curve import CurvePoint as StoredPoint
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    engine = create_engine("sqlite://")
+    Curve.metadata.create_all(engine, tables=[Curve.__table__, StoredPoint.__table__])
+    curve = bootstrap_curve(START, "USD", QUOTES).curve
+    with Session(engine) as session:
+        row = Curve(
+            date=START,
+            currency="USD",
+            source=CurveSource.UST,
+            type=CurveType.ZERO,
+            day_count=curve.day_count,
+            compounding=curve.compounding,
+            interpolation=curve.interpolation,
+            points=[StoredPoint(**p.model_dump()) for p in curve.points],
+        )
+        session.add(row)
+        session.commit()
+        restored = row.to_domain()
+    assert restored.compounding == "continuous"
+    assert restored.interpolation == "log_linear_discount"
+    assert restored.day_count == "ACT/365"
+    assert abs(restored.discount_factor(D("1.5")) - curve.discount_factor(D("1.5"))) < D("1e-12")
+
+
+@pytest.mark.parametrize("convention", ["annual", "semiannual", "continuous"])
+def test_curve_clock_distinct_from_bond_clock(convention: str) -> None:
+    from bondfoundry.desk.analytics import BondTerms, build_instrument
+    from bondfoundry.engines.pricing import BondPricingEngine
+    from bondfoundry.engines.risk import BondRiskEngine
+    from bondfoundry.engines.spreads import solve_spreads
+
+    settle, maturity = date(2024, 1, 17), date(2025, 1, 17)
+    bond = build_instrument(
+        BondTerms(coupon_pct=D(0), maturity_date=maturity, day_count="30/360", face_value=D(100)),
+        START,
+    )
+    t = D(366) / 360
+    curve = YieldCurve(
+        date=START,
+        currency="USD",
+        type="ZERO",
+        day_count="ACT/360",
+        compounding=convention,
+        points=[CurvePoint(term=t, rate=D(".04"), maturity_date=maturity)],
+    )
+    pricing = BondPricingEngine()
+    result = pricing.price_bond(bond, curve, START)
+    expected = 100 * curve.discount_factor(t)
+    assert abs(result.clean_price - expected) < D(".0001")
+    assert abs(result.yield_to_maturity - (100 / expected - 1)) < D(".000002")
+    bp = D(".0001")
+    dv01 = 50 * (curve.discount_factor(t, spread=-bp) - curve.discount_factor(t, spread=bp))
+    assert abs(BondRiskEngine().calculate_dv01(bond, curve, START) - dv01) < D(".0001")
+    shifted = 100 * curve.discount_factor(t, spread=37 * bp)
+    tenor, ytm, z = solve_spreads(pricing, bond, curve, settle, shifted)
+    assert tenor == t
+    assert abs(ytm - (100 / shifted - 1)) < D("1e-10")
+    assert abs(z - 37 * bp) < D("1e-10")

@@ -6,7 +6,7 @@ from decimal import Decimal
 from fastapi import APIRouter, HTTPException, status
 
 from ...auth import ActorDep
-from ...domain.entities import CurvePoint, ScenarioShift, YieldCurve
+from ...domain.entities import ScenarioShift, YieldCurve
 from ...engines import BondPricingEngine, BondRiskEngine, CashflowEngine
 from ...schemas import ErrorResponse
 from ...schemas.pricing import (
@@ -73,21 +73,7 @@ async def _get_curve_for_pricing(
             )
 
     # Convert to domain YieldCurve
-    domain_points = [
-        CurvePoint(
-            term=p.term,
-            rate=p.rate,
-            maturity_date=p.maturity_date,
-        )
-        for p in db_curve.points
-    ]
-
-    return YieldCurve(
-        date=db_curve.date,
-        currency=db_curve.currency,
-        points=domain_points,
-        type=db_curve.type.value,
-    )
+    return db_curve.to_domain()
 
 
 @router.post(

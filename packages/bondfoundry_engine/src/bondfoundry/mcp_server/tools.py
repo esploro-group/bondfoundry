@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
 
 from ..database import database
-from ..domain.entities import CurvePoint, ScenarioShift, YieldCurve
+from ..domain.entities import ScenarioShift, YieldCurve
 from ..engines import BondPricingEngine, BondRiskEngine, CashflowEngine
 from ..models import (
     AuditEvent,
@@ -64,15 +64,7 @@ async def _curve_for(session: AsyncSession, currency: str, curve_id: int | None)
         db_curve = await CurveRepository(session).get_latest_curve(currency)
     if db_curve is None:
         raise ValueError(f"no curve available for currency {currency!r}")
-    return YieldCurve(
-        date=db_curve.date,
-        currency=db_curve.currency,
-        points=[
-            CurvePoint(term=p.term, rate=p.rate, maturity_date=p.maturity_date)
-            for p in db_curve.points
-        ],
-        type=db_curve.type.value,
-    )
+    return db_curve.to_domain()
 
 
 def _decimalize(d: Decimal | None) -> str | None:

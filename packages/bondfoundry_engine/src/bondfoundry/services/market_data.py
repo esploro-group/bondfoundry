@@ -12,6 +12,7 @@ from ..integrations import (
     BaseCurveProvider,
     ECBCurveProvider,
     MockCurveProvider,
+    USTCurveProvider,
 )
 from ..models.curve import Curve, CurveSource, CurveType
 from ..repositories.curve import CurveRepository
@@ -67,6 +68,7 @@ class MarketDataService:
     # Provider registry
     PROVIDERS: dict[str, type] = {
         "ecb": ECBCurveProvider,
+        "ust": USTCurveProvider,
         "mock": MockCurveProvider,
     }
 
@@ -348,6 +350,9 @@ class MarketDataService:
             currency=curve.currency,
             type=CurveType(curve.type),
             source=CurveSource(source),
+            compounding=curve.compounding,
+            day_count=curve.day_count,
+            interpolation=curve.interpolation,
             points=[
                 {
                     "term": p.term,

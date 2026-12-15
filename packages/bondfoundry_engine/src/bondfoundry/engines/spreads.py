@@ -14,23 +14,29 @@ MAX_ITERATIONS = 100
 def _solve(
     schedule: list[tuple[Decimal, Decimal]], target: Decimal, curve: YieldCurve | None
 ) -> Decimal:
-    """Solve for a constant annual rate increment. A zero base curve gives YTM."""
+    """Solve for a constant increment in the curve convention. A zero base curve gives YTM."""
     # Cache the interpolations; do not round the PV to a quoted price inside the solve.
+    convention = curve.compounding if curve else "annual"
+    frequency = {"continuous": 0, "annual": 1, "semiannual": 2}[convention]
     payments = [
-        (t, amount, 1 + curve.get_rate(t) if curve is not None else Decimal(1))
+        (t, amount, frequency + curve.get_rate(t) if curve is not None else Decimal(1))
         for t, amount in schedule
     ]
     # Positive payments make PV decreasing and convex. Newton steps from below
     # the root stay below it. From above, guard against crossing the open
     # lower bound where the first discount factor would become undefined.
-    low = -min(base for _, _, base in payments)
+    low = -min(base for _, _, base in payments) if frequency else Decimal("-Infinity")
     trial = Decimal(0)
     for _ in range(MAX_ITERATIONS):
         pv = slope = Decimal(0)
         for term, amount, base in payments:
-            discounted = amount / (base + trial) ** term
+            if frequency:
+                discounted = amount / ((base + trial) / frequency) ** (frequency * term)
+                slope -= frequency * term * discounted / (base + trial)
+            else:
+                discounted = amount * (-term * (base + trial)).exp()
+                slope -= term * discounted
             pv += discounted
-            slope -= term * discounted / (base + trial)
         step = (pv - target) / slope
         if abs(step) <= RATE_TOLERANCE and abs(pv - target) <= target * Decimal("1e-10"):
             return trial
@@ -53,8 +59,10 @@ def solve_spreads(
         raise ValueError("spreads require a fixed or zero-coupon bond")
     if not clean_price.is_finite() or clean_price <= 0:
         raise ValueError("clean_price must be finite and positive")
-    if any(p.rate <= -1 for p in curve.points):
+    if curve.compounding == "annual" and any(p.rate <= -1 for p in curve.points):
         raise ValueError("annual benchmark rates must exceed -100%")
+    if curve.compounding == "semiannual" and any(p.rate <= -2 for p in curve.points):
+        raise ValueError("semiannual benchmark rates must exceed -200%")
     engine = pricing.cashflow_engine
     flows = engine.generate_cashflows(instrument, settlement)
     schedule = pricing._schedule(flows, settlement, instrument)
@@ -64,4 +72,11 @@ def solve_spreads(
     dirty = clean_price * instrument.face_value / 100 + accrued
     # Use the same unrounded solve for both: the regular desk YTM is rounded to
     # six decimal places, which loses precision when subtracting a benchmark.
-    return schedule[-1][0], _solve(schedule, dirty, None), _solve(schedule, dirty, curve)
+    discount_schedule = (
+        pricing._schedule(flows, settlement, instrument, curve) if curve.day_count else schedule
+    )
+    return (
+        discount_schedule[-1][0],
+        _solve(schedule, dirty, None),
+        _solve(discount_schedule, dirty, curve),
+    )

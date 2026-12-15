@@ -6,8 +6,7 @@ from decimal import Decimal
 from fastapi import APIRouter, HTTPException, Query, status
 
 from ...auth import ActorDep
-from ...domain.entities import YieldCurve
-from ...integrations import ECBCurveProvider, MockCurveProvider
+from ...integrations import ECBCurveProvider, MockCurveProvider, USTCurveProvider
 from ...models.curve import CurveSource, CurveType
 from ...schemas import (
     CurveFilter,
@@ -74,6 +73,9 @@ async def list_curves(
                 currency=curve.currency,
                 type=curve.type.value,
                 source=curve.source.value,
+                compounding=curve.compounding,
+                day_count=curve.day_count,
+                interpolation=curve.interpolation,
                 points=points,
                 created_at=curve.created_at.date(),
             )
@@ -122,6 +124,9 @@ async def get_latest_curve(
         currency=curve.currency,
         type=curve.type.value,
         source=curve.source.value,
+        compounding=curve.compounding,
+        day_count=curve.day_count,
+        interpolation=curve.interpolation,
         points=points,
         created_at=curve.created_at.date(),
     )
@@ -162,6 +167,9 @@ async def get_curve(
         currency=curve.currency,
         type=curve.type.value,
         source=curve.source.value,
+        compounding=curve.compounding,
+        day_count=curve.day_count,
+        interpolation=curve.interpolation,
         points=points,
         created_at=curve.created_at.date(),
     )
@@ -187,25 +195,7 @@ async def get_interpolated_rate(
             detail=f"Curve with ID {curve_id} not found",
         )
 
-    # Convert to domain YieldCurve for interpolation
-    from ...domain.entities import CurvePoint as DomainCurvePoint
-
-    domain_points = [
-        DomainCurvePoint(
-            term=p.term,
-            rate=p.rate,
-            maturity_date=p.maturity_date,
-        )
-        for p in curve.points
-    ]
-
-    domain_curve = YieldCurve(
-        date=curve.date,
-        currency=curve.currency,
-        points=domain_points,
-        type=curve.type.value,
-    )
-
+    domain_curve = curve.to_domain()
     interpolated_rate = domain_curve.get_rate(term)
 
     return InterpolatedRateResponse(
@@ -230,9 +220,11 @@ async def ingest_curve(
 ) -> CurveIngestionResponse:
     """Ingest curve from external provider."""
     # Select provider based on source
-    provider: ECBCurveProvider | MockCurveProvider
+    provider: ECBCurveProvider | MockCurveProvider | USTCurveProvider
     if request.source == "ecb":
         provider = ECBCurveProvider()
+    elif request.source == "ust":
+        provider = USTCurveProvider()
     elif request.source == "mock":
         provider = MockCurveProvider()
     else:
@@ -276,6 +268,9 @@ async def ingest_curve(
             currency=curve.currency,
             type=curve_type,
             source=source,
+            compounding=curve.compounding,
+            day_count=curve.day_count,
+            interpolation=curve.interpolation,
             points=[
                 {
                     "term": p.term,

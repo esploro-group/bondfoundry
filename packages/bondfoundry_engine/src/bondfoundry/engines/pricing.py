@@ -5,7 +5,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
 from ..domain.entities import Cashflow, PricingResult, YieldCurve
-from ..models.instrument import Instrument
+from ..models.instrument import DayCountConvention, Instrument
 from .cashflow import CashflowEngine
 
 
@@ -42,7 +42,9 @@ class BondPricingEngine:
         Returns:
             PricingResult with clean price, dirty price, accrued interest
         """
-        return self._price_bond(instrument, curve.discount_factor, as_of, settlement_date)
+        return self._price_bond(
+            instrument, curve.discount_factor, as_of, settlement_date, curve=curve
+        )
 
     def _price_bond(
         self,
@@ -50,6 +52,8 @@ class BondPricingEngine:
         discount: Callable[[Decimal], Decimal],
         as_of: date,
         settlement_date: date | None,
+        *,
+        curve: YieldCurve | None = None,
     ) -> PricingResult:
         # Default settlement is T+2
         if settlement_date is None:
@@ -71,7 +75,13 @@ class BondPricingEngine:
 
         # Calculate dirty price (PV of all cashflows)
         schedule = self._schedule(cashflows, settlement_date, instrument)
-        dirty_price = self._discount_schedule(schedule, discount)
+        # Coupon accrual and annual YTM stay on the instrument clock.
+        discount_schedule = (
+            self._schedule(cashflows, settlement_date, instrument, curve)
+            if curve and curve.day_count
+            else schedule
+        )
+        dirty_price = self._discount_schedule(discount_schedule, discount)
 
         # Calculate accrued interest
         accrued = self.cashflow_engine.calculate_accrued_interest(instrument, settlement_date)
@@ -170,14 +180,21 @@ class BondPricingEngine:
         )
 
     def _schedule(
-        self, cashflows: list[Cashflow], settlement_date: date, instrument: Instrument
+        self,
+        cashflows: list[Cashflow],
+        settlement_date: date,
+        instrument: Instrument,
+        curve: YieldCurve | None = None,
     ) -> list[tuple[Decimal, Decimal]]:
         """Compute each payment time once, independent of the yield or bump."""
+        clock = (
+            DayCountConvention(curve.day_count)
+            if curve and curve.day_count
+            else instrument.day_count
+        )
         schedule = []
         for cf in cashflows:
-            term = self.cashflow_engine.year_fraction(
-                settlement_date, cf.payment_date, instrument.day_count
-            )
+            term = self.cashflow_engine.year_fraction(settlement_date, cf.payment_date, clock)
             if term > 0:
                 schedule.append((term, cf.amount))
         return schedule

@@ -7,7 +7,7 @@ from typing import Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..domain.entities import CurvePoint, ScenarioShift, YieldCurve
+from ..domain.entities import ScenarioShift, YieldCurve
 from ..engines import BondPricingEngine, BondRiskEngine, CashflowEngine
 from ..models import Position, Report, ReportItem
 from ..models.report import ReportStatus, ReportType
@@ -440,21 +440,7 @@ class EODWorkflowService:
         if not db_curve:
             raise ValueError(f"No curve found for currency {currency}")
 
-        domain_points = [
-            CurvePoint(
-                term=p.term,
-                rate=p.rate,
-                maturity_date=p.maturity_date,
-            )
-            for p in db_curve.points
-        ]
-
-        return YieldCurve(
-            date=db_curve.date,
-            currency=db_curve.currency,
-            points=domain_points,
-            type=db_curve.type.value,
-        )
+        return db_curve.to_domain()
 
     def _build_eod_result_from_report(self, report: Report) -> EODResult:
         """Build EODResult from existing report.

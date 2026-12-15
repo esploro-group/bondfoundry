@@ -138,6 +138,7 @@ nav:
     - Decimal end-to-end: concepts/decimal-end-to-end.md
     - Instrument reference data: concepts/instrument-reference-data.md
     - Curve providers: concepts/curve-providers.md
+    - Building discount curves: concepts/discount-curves.md
   - For the buy-side desk:
     - Index: for-buy-side/index.md
     - What is BondFoundry: for-buy-side/what-is-bondfoundry.md

@@ -3,12 +3,16 @@
 from datetime import date
 from decimal import Decimal
 from enum import Enum
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Date, ForeignKey, Numeric, String, UniqueConstraint
 from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base, value_enum
+
+if TYPE_CHECKING:
+    from ..domain.entities import YieldCurve
 
 
 class CurveType(str, Enum):
@@ -47,6 +51,16 @@ class Curve(Base):
     type: Mapped[CurveType] = mapped_column(SQLEnum(CurveType), nullable=False)
     source: Mapped[CurveSource] = mapped_column(value_enum(CurveSource), nullable=False)
 
+    compounding: Mapped[str] = mapped_column(String(16), server_default="annual")
+    interpolation: Mapped[str] = mapped_column(String(24), server_default="linear_zero")
+    day_count: Mapped[str | None] = mapped_column(String(12))
+
+    def to_domain(self) -> "YieldCurve":
+        """Reconstruct the stored conventions along with the eagerly loaded points."""
+        from ..domain.entities import YieldCurve
+
+        return YieldCurve.model_validate(self, from_attributes=True)
+
     # Relationships
     points = relationship("CurvePoint", back_populates="curve", cascade="all, delete-orphan")
 
@@ -64,10 +78,10 @@ class CurvePoint(Base):
     curve_id: Mapped[int] = mapped_column(ForeignKey("curves.id"), nullable=False, index=True)
 
     # Point details
-    term: Mapped[Decimal] = mapped_column(Numeric(10, 4), nullable=False)  # Years
+    term: Mapped[Decimal] = mapped_column(Numeric(26, 18), nullable=False)  # Years
     maturity_date: Mapped[date] = mapped_column(Date, nullable=False)
     rate: Mapped[Decimal] = mapped_column(
-        Numeric(10, 6), nullable=False
+        Numeric(26, 18), nullable=False
     )  # As decimal (e.g., 0.05 for 5%)
 
     # Relationships

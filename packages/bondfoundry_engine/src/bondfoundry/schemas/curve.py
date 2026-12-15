@@ -53,6 +53,9 @@ class CurveResponse(BaseModel):
     currency: str = Field(description="Currency code")
     type: str = Field(description="Curve type (PAR, ZERO, SPOT, FORWARD)")
     source: str = Field(description="Data source (ecb, ust, static_csv, mock)")
+    compounding: str
+    interpolation: str
+    day_count: str | None
     points: list[CurvePointResponse] = Field(description="Curve points")
     created_at: datetime.date = Field(description="Creation timestamp")
 
@@ -105,7 +108,7 @@ class CurveIngestionRequest(BaseModel):
     request_date: datetime.date | None = Field(
         default=None, alias="date", description="Specific date (defaults to latest)"
     )
-    source: Literal["ecb", "mock"] = Field(default="ecb", description="Data source to use")
+    source: Literal["ecb", "ust", "mock"] = Field(default="ecb", description="Data source to use")
 
 
 class CurveIngestionResponse(BaseModel):

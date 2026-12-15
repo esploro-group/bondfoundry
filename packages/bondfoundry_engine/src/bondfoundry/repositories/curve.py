@@ -92,12 +92,27 @@ class CurveRepository(BaseRepository[Curve]):
         return list(result.scalars().all())
 
     async def create_curve_with_points(
-        self, curve_date: date, currency: str, curve_type: str, source: str, points_data: list[dict]
+        self,
+        curve_date: date,
+        currency: str,
+        curve_type: str,
+        source: str,
+        points_data: list[dict],
+        *,
+        compounding: str = "annual",
+        interpolation: str = "linear_zero",
+        day_count: str | None = None,
     ) -> Curve:
         """Create curve with points in a single transaction."""
         # Create curve header
         curve = await self.create(
-            date=curve_date, currency=currency, type=curve_type, source=source
+            date=curve_date,
+            currency=currency,
+            type=curve_type,
+            source=source,
+            compounding=compounding,
+            interpolation=interpolation,
+            day_count=day_count,
         )
 
         # Create points
@@ -229,6 +244,10 @@ class CurveRepository(BaseRepository[Curve]):
         type: "CurveType",
         source: "CurveSource",
         points: list[dict],
+        *,
+        compounding: str = "annual",
+        interpolation: str = "linear_zero",
+        day_count: str | None = None,
     ) -> Curve:
         """Create curve with points - alias for create_curve_with_points."""
         return await self.create_curve_with_points(
@@ -237,6 +256,9 @@ class CurveRepository(BaseRepository[Curve]):
             curve_type=type,
             source=source,
             points_data=points,
+            compounding=compounding,
+            interpolation=interpolation,
+            day_count=day_count,
         )
 
 
