@@ -36,7 +36,7 @@ class _Valuer:
     def _project(self, curve: YieldCurve) -> list[tuple[Decimal, Decimal]]:
         """Project future FRN resets on the rate curve before applying any discount spread."""
         inst = self.instrument
-        if inst.instrument_type != InstrumentType.FLOATING or not self.schedule:
+        if getattr(inst, "instrument_type", None) != InstrumentType.FLOATING or not self.schedule:
             return self.schedule
 
         # CashflowEngine emits coupons in date order followed by principal.
