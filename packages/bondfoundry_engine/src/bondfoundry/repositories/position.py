@@ -3,7 +3,7 @@
 from datetime import date
 from typing import Any
 
-from sqlalchemy import and_, desc, select
+from sqlalchemy import and_, desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -18,14 +18,16 @@ class PositionRepository(BaseRepository[Position]):
         super().__init__(session, Position)
 
     async def get_by_portfolio_and_date(
-        self, portfolio_id: str, as_of: date, limit: int = 1000
+        self, portfolio_id: str, as_of: date, limit: int = 1000, *, tenant_id: str | None = None
     ) -> list[Position]:
         """Get all positions for a portfolio on a specific date."""
+        stmt = select(self.model).where(
+            self.model.portfolio_id == portfolio_id, self.model.as_of == as_of
+        )
+        if tenant_id is not None:
+            stmt = stmt.where(self.model.tenant_id == tenant_id)
         result = await self.session.execute(
-            select(self.model)
-            .options(selectinload(self.model.instrument))
-            .where(and_(self.model.portfolio_id == portfolio_id, self.model.as_of == as_of))
-            .limit(limit)
+            stmt.options(selectinload(self.model.instrument)).limit(limit)
         )
         return list(result.scalars().all())
 
@@ -47,24 +49,26 @@ class PositionRepository(BaseRepository[Position]):
         return result.scalar_one_or_none()
 
     async def get_active_positions(
-        self, portfolio_id: str, as_of: date, min_quantity: float = 0.01
+        self,
+        portfolio_id: str,
+        as_of: date,
+        min_quantity: float = 0.01,
+        *,
+        tenant_id: str | None = None,
     ) -> list[Position]:
         """Get positions with non-zero quantities above minimum threshold."""
-        result = await self.session.execute(
-            select(self.model)
-            .options(selectinload(self.model.instrument))
-            .where(
-                and_(
-                    self.model.portfolio_id == portfolio_id,
-                    self.model.as_of == as_of,
-                    abs(self.model.quantity) >= min_quantity,
-                )
-            )
+        stmt = select(self.model).where(
+            self.model.portfolio_id == portfolio_id,
+            self.model.as_of == as_of,
+            func.abs(self.model.quantity) >= min_quantity,
         )
+        if tenant_id is not None:
+            stmt = stmt.where(self.model.tenant_id == tenant_id)
+        result = await self.session.execute(stmt.options(selectinload(self.model.instrument)))
         return list(result.scalars().all())
 
     async def get_latest_positions(
-        self, portfolio_id: str, up_to_date: date | None = None
+        self, portfolio_id: str, up_to_date: date | None = None, *, tenant_id: str | None = None
     ) -> list[Position]:
         """Get latest positions for each ISIN in a portfolio."""
         # This is a simplified version - in production would use window functions
@@ -72,18 +76,18 @@ class PositionRepository(BaseRepository[Position]):
             up_to_date = date.today()
 
         # Get latest as_of date first
-        latest_date_result = await self.session.execute(
-            select(self.model.as_of)
-            .where(and_(self.model.portfolio_id == portfolio_id, self.model.as_of <= up_to_date))
-            .order_by(desc(self.model.as_of))
-            .limit(1)
+        stmt = select(self.model.as_of).where(
+            self.model.portfolio_id == portfolio_id, self.model.as_of <= up_to_date
         )
-        latest_date = latest_date_result.scalar_one_or_none()
+        if tenant_id is not None:
+            stmt = stmt.where(self.model.tenant_id == tenant_id)
+        result = await self.session.execute(stmt.order_by(desc(self.model.as_of)).limit(1))
+        latest_date = result.scalar_one_or_none()
 
         if not latest_date:
             return []
 
-        return await self.get_by_portfolio_and_date(portfolio_id, latest_date)
+        return await self.get_by_portfolio_and_date(portfolio_id, latest_date, tenant_id=tenant_id)
 
     async def upsert_position(
         self, portfolio_id: str, isin: str, as_of: date, **kwargs: Any

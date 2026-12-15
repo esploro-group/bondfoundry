@@ -17,13 +17,14 @@ class TradeRepository(BaseRepository[Trade]):
         super().__init__(session, Trade)
 
     async def get_by_portfolio(
-        self, portfolio_id: str, limit: int = 1000, offset: int = 0
+        self, portfolio_id: str, limit: int = 1000, offset: int = 0, *, tenant_id: str | None = None
     ) -> list[Trade]:
         """Get trades by portfolio."""
+        stmt = select(self.model).where(self.model.portfolio_id == portfolio_id)
+        if tenant_id is not None:
+            stmt = stmt.where(self.model.tenant_id == tenant_id)
         result = await self.session.execute(
-            select(self.model)
-            .options(selectinload(self.model.instrument))
-            .where(self.model.portfolio_id == portfolio_id)
+            stmt.options(selectinload(self.model.instrument))
             .order_by(desc(self.model.trade_date))
             .offset(offset)
             .limit(limit)
@@ -88,11 +89,19 @@ class TradeRepository(BaseRepository[Trade]):
         return list(result.scalars().all())
 
     async def get_by_date_range(
-        self, start_date: date, end_date: date, portfolio_id: str | None = None, limit: int = 1000
+        self,
+        start_date: date,
+        end_date: date,
+        portfolio_id: str | None = None,
+        limit: int = 1000,
+        *,
+        tenant_id: str | None = None,
     ) -> list[Trade]:
         """Get trades within a date range."""
         conditions = [self.model.trade_date >= start_date, self.model.trade_date <= end_date]
 
+        if tenant_id is not None:
+            conditions.append(self.model.tenant_id == tenant_id)
         if portfolio_id:
             conditions.append(self.model.portfolio_id == portfolio_id)
 

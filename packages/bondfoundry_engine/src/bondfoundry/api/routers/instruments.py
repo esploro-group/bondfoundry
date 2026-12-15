@@ -1,6 +1,6 @@
 """Instrument API router."""
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from ...auth import ActorDep
 from ...schemas import (
@@ -35,8 +35,8 @@ router = APIRouter(
 async def list_instruments(
     repository: InstrumentRepositoryDep,
     actor: ActorDep,
-    pagination: PaginationParams = Query(),
-    search: InstrumentSearch = Query(),
+    pagination: PaginationParams = Depends(),
+    search: InstrumentSearch = Depends(),
 ) -> PaginatedResponse[InstrumentResponse]:
     """List instruments with pagination and filtering."""
 

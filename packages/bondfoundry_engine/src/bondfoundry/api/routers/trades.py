@@ -5,7 +5,7 @@ import io
 import logging
 from typing import Any
 
-from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 
 from ...auth import ActorDep
 from ...config import get_settings
@@ -47,15 +47,18 @@ router = APIRouter(
 async def list_trades(
     repository: TradeRepositoryDep,
     actor: ActorDep,
-    pagination: PaginationParams = Query(),
-    filters: TradeFilter = Query(),
+    pagination: PaginationParams = Depends(),
+    filters: TradeFilter = Depends(),
 ) -> PaginatedResponse[TradeResponse]:
     """List trades with pagination and filtering."""
 
     # Apply filters
     if filters.portfolio_id:
         trades = await repository.get_by_portfolio(
-            filters.portfolio_id, limit=pagination.limit, offset=pagination.offset
+            filters.portfolio_id,
+            limit=pagination.limit,
+            offset=pagination.offset,
+            tenant_id=actor.tenant_id,
         )
     elif filters.isin:
         trades = await repository.get_by_isin(
@@ -69,6 +72,7 @@ async def list_trades(
             filters.trade_date_from,
             filters.trade_date_to,
             portfolio_id=filters.portfolio_id,
+            tenant_id=actor.tenant_id,
             limit=pagination.limit,
         )
     else:
@@ -309,7 +313,7 @@ async def get_portfolio_trades(
 ) -> list[TradeResponse]:
     """Get trades for a portfolio."""
 
-    trades = await repository.get_by_portfolio(portfolio_id, limit=limit)
+    trades = await repository.get_by_portfolio(portfolio_id, limit=limit, tenant_id=actor.tenant_id)
     return [TradeResponse.model_validate(trade) for trade in trades]
 
 

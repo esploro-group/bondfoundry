@@ -3,7 +3,7 @@
 from datetime import date
 from decimal import Decimal
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from ...auth import ActorDep
 from ...integrations import ECBCurveProvider, MockCurveProvider, USTCurveProvider
@@ -40,8 +40,8 @@ router = APIRouter(
 async def list_curves(
     repository: CurveRepositoryDep,
     actor: ActorDep,
-    pagination: PaginationParams = Query(),
-    filters: CurveFilter = Query(),
+    pagination: PaginationParams = Depends(),
+    filters: CurveFilter = Depends(),
 ) -> PaginatedResponse[CurveResponse]:
     """List curves with pagination and filtering."""
     if filters.currency:

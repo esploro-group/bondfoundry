@@ -58,6 +58,7 @@ def is_api_available() -> bool:
 # Register markers
 def pytest_configure(config):
     """Register custom markers."""
+    config.addinivalue_line("markers", "no_db: API test that needs no database")
     config.addinivalue_line(
         "markers", "integration: marks tests as integration tests (require running services)"
     )
@@ -81,7 +82,11 @@ def pytest_collection_modifyitems(config, items):
         # Check for API integration tests (in tests/api/). Tests marked
         # uses_database_url connect via DATABASE_URL (as CI provides) and
         # skip themselves, so the POSTGRES_* probe does not apply to them.
-        if "tests/api" in str(item.fspath) and not item.get_closest_marker("uses_database_url"):
+        if (
+            "tests/api" in str(item.fspath)
+            and not item.get_closest_marker("uses_database_url")
+            and not item.get_closest_marker("no_db")
+        ):
             if postgres_available is None:
                 postgres_available = is_postgres_available()
             if not postgres_available:

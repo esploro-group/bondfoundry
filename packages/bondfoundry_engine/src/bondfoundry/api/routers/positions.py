@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from ...auth import ActorDep
 from ...schemas import (
@@ -34,25 +34,30 @@ router = APIRouter(
 async def list_positions(
     repository: PositionRepositoryDep,
     actor: ActorDep,
-    filters: PositionFilter = Query(),
-    pagination: PaginationParams = Query(),
+    filters: PositionFilter = Depends(),
+    pagination: PaginationParams = Depends(),
 ) -> PaginatedResponse[PositionResponse]:
     """List positions with filtering."""
 
     if filters.active_only:
-        as_of_date = filters.as_of or await _get_latest_date(repository, filters.portfolio_id)
+        as_of_date = filters.as_of or await _get_latest_date(
+            repository, filters.portfolio_id, tenant_id=actor.tenant_id
+        )
         if as_of_date is None:
             as_of_date = date.today()
         positions = await repository.get_active_positions(
-            filters.portfolio_id, as_of_date, min_quantity=float(filters.min_quantity or 0.01)
+            filters.portfolio_id,
+            as_of_date,
+            min_quantity=float(filters.min_quantity or 0.01),
+            tenant_id=actor.tenant_id,
         )
     elif filters.as_of:
         positions = await repository.get_by_portfolio_and_date(
-            filters.portfolio_id, filters.as_of, limit=pagination.limit
+            filters.portfolio_id, filters.as_of, limit=pagination.limit, tenant_id=actor.tenant_id
         )
     else:
         positions = await repository.get_latest_positions(
-            filters.portfolio_id, up_to_date=filters.as_of
+            filters.portfolio_id, up_to_date=filters.as_of, tenant_id=actor.tenant_id
         )
 
     # Apply ISIN filter if specified
@@ -193,8 +198,10 @@ async def get_position_history(
     return [PositionResponse.model_validate(position) for position in positions]
 
 
-async def _get_latest_date(repository: PositionRepositoryDep, portfolio_id: str) -> date | None:
+async def _get_latest_date(
+    repository: PositionRepositoryDep, portfolio_id: str, *, tenant_id: str | None = None
+) -> date | None:
     """Get the latest position date for a portfolio."""
     # Simplified - in production would use a proper query
-    positions = await repository.get_latest_positions(portfolio_id)
+    positions = await repository.get_latest_positions(portfolio_id, tenant_id=tenant_id)
     return positions[0].as_of if positions else None
