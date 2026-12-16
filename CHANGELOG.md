@@ -7,6 +7,10 @@ Notable changes to BondFoundry. The format follows
 
 ### Fixed
 
+- Kubernetes manifests now set `BONDFOUNDRY_ENV` to `prod` or `staging`, disabling the
+  development demo actor fallback. Update external secrets to supply
+  `BONDFOUNDRY_SESSION_SECRET` in place of `SECRET_KEY`
+  ([#35](https://github.com/esploro-group/bondfoundry/issues/35)).
 - Trade and curve responses now return `created_at` as a full ISO 8601 timestamp instead of a
   date. This fixes HTTP 500 errors when validating trades created at non-midnight times and
   preserves the creation time for curves

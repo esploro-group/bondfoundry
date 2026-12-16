@@ -34,7 +34,7 @@ configMapGenerator:
   - name: bondfoundry-config
     behavior: merge
     literals:
-      - ENVIRONMENT=staging
+      - BONDFOUNDRY_ENV=staging
       - LOG_LEVEL=DEBUG
       - RATE_LIMIT_RPM=200
       - DISABLE_DOCS_IN_PRODUCTION=false

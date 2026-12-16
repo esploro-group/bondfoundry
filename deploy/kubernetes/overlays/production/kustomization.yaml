@@ -46,12 +46,11 @@ configMapGenerator:
   - name: bondfoundry-config
     behavior: merge
     literals:
-      - ENVIRONMENT=production
+      - BONDFOUNDRY_ENV=prod
       - LOG_LEVEL=WARNING
       - LOG_JSON=true
       - RATE_LIMIT_RPM=100
       - RATE_LIMIT_ENABLED=true
-      - AUTH_ENABLED=true
       - DISABLE_DOCS_IN_PRODUCTION=true
       - METRICS_ENABLED=true
 
@@ -78,11 +77,7 @@ configMapGenerator:
 #       remoteRef:
 #         key: bondfoundry/production
 #         property: DATABASE_URL
-#     - secretKey: SECRET_KEY
+#     - secretKey: BONDFOUNDRY_SESSION_SECRET
 #       remoteRef:
 #         key: bondfoundry/production
-#         property: SECRET_KEY
-#     - secretKey: API_KEYS
-#       remoteRef:
-#         key: bondfoundry/production
-#         property: API_KEYS
+#         property: BONDFOUNDRY_SESSION_SECRET
