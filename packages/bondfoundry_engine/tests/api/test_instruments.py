@@ -1,6 +1,9 @@
 """Integration tests for instrument API endpoints."""
 
+from uuid import uuid4
+
 import pytest
+from bondfoundry.database import database
 from bondfoundry.main import app
 from httpx import ASGITransport, AsyncClient
 
@@ -12,14 +15,21 @@ class TestInstrumentAPI:
     async def client(self):
         """Create test client."""
         transport = ASGITransport(app=app)
-        async with AsyncClient(transport=transport, base_url="http://test") as client:
-            yield client
+        headers = {"X-Actor-Id": "human:demo-user"}
+        try:
+            async with AsyncClient(
+                transport=transport, base_url="http://test", headers=headers
+            ) as client:
+                yield client
+        finally:
+            # Pooled asyncpg connections belong to this test's event loop.
+            await database.close()
 
     @pytest.fixture
     def sample_instrument(self):
         """Sample instrument data."""
         return {
-            "isin": "US912828XG55",
+            "isin": "US" + uuid4().hex[:10].upper(),
             "issuer": "US Treasury",
             "currency": "USD",
             "coupon": 2.5,
@@ -112,7 +122,7 @@ class TestInstrumentAPI:
         assert response.status_code == 200
         data = response.json()
         assert data["issuer"] == "Updated Issuer"
-        assert data["coupon"] == 3.0
+        assert data["coupon"] == "3.000000"  # Decimal column, scale 6, serialised as string
         # Other fields should remain unchanged
         assert data["currency"] == sample_instrument["currency"]
 
@@ -149,7 +159,7 @@ class TestInstrumentAPI:
         """Test bulk uploading instruments."""
         instruments = [
             {
-                "isin": "US912828XG55",
+                "isin": "US" + uuid4().hex[:10].upper(),
                 "issuer": "US Treasury",
                 "currency": "USD",
                 "coupon": 2.5,
@@ -159,7 +169,7 @@ class TestInstrumentAPI:
                 "maturity_date": "2025-01-15",
             },
             {
-                "isin": "DE0001102309",
+                "isin": "DE" + uuid4().hex[:10].upper(),
                 "issuer": "Federal Republic of Germany",
                 "currency": "EUR",
                 "coupon": 0.0,

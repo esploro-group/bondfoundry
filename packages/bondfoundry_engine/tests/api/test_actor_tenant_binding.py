@@ -1,8 +1,8 @@
 """A human actor's tenant comes from the IdP or the database, never the client (#61).
 
-Runs the real REST app against ``DATABASE_URL`` when it points at a reachable
-Postgres (the CI ``test`` job provides one); skipped otherwise. The schema is
-migrated in place, so point it at a scratch database.
+Runs against the scratch database DATABASE_URL names (CI provides one),
+migrated in place. Without DATABASE_URL these write tenant rows, so they
+skip rather than touch the local POSTGRES_* fallback database.
 """
 
 from __future__ import annotations
@@ -11,53 +11,21 @@ import os
 import time
 import uuid
 from collections.abc import AsyncIterator, Iterator
-from pathlib import Path
 
 import pytest
 from bondfoundry_authlib.oidc import OIDCSession
 from bondfoundry_authlib.sessions import SESSION_COOKIE_NAME, encode_session
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import create_engine, select, text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-ENGINE_DIR = Path(__file__).resolve().parents[2]
-
-
-def _sync_url() -> str | None:
-    url = os.environ.get("DATABASE_URL", "")
-    if not url.startswith("postgresql"):
-        return None
-    return url.replace("postgresql+asyncpg://", "postgresql://")
-
-
-def _reachable(url: str) -> bool:
-    try:
-        with create_engine(url).connect() as conn:
-            conn.execute(text("select 1"))
-        return True
-    except Exception:
-        return False
-
-
-URL = _sync_url()
-pytestmark = [
-    pytest.mark.uses_database_url,
-    pytest.mark.skipif(
-        URL is None or not _reachable(URL), reason="needs DATABASE_URL pointing at Postgres"
-    ),
-]
+pytestmark = pytest.mark.skipif(
+    not os.getenv("DATABASE_URL"), reason="needs DATABASE_URL pointing at a scratch Postgres"
+)
 
 # Any route that takes ActorDep will do; this one is a read with no side effects.
 PROBE = "/api/v1/instruments/search/no-such-issuer"
-
-
-@pytest.fixture(scope="module")
-def _migrated() -> None:
-    from alembic import command
-    from alembic.config import Config
-
-    command.upgrade(Config(str(ENGINE_DIR / "alembic.ini")), "head")
 
 
 @pytest.fixture
@@ -69,14 +37,11 @@ def tenants() -> tuple[str, str]:
 
 @pytest.fixture
 async def db(
-    _migrated: None, tenants: tuple[str, str]
+    migrated_api_url: str, tenants: tuple[str, str]
 ) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
     from bondfoundry.models import Tenant
 
-    assert URL is not None
-    engine = create_async_engine(
-        URL.replace("postgresql://", "postgresql+asyncpg://"), poolclass=NullPool
-    )
+    engine = create_async_engine(migrated_api_url, poolclass=NullPool)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     async with factory() as session, session.begin():
         for tid in tenants:
