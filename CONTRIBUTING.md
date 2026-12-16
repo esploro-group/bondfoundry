@@ -106,6 +106,9 @@ migration that changes those triggers is a control change; say so in the pull re
 ## Pull requests
 
 - One logical change per pull request, with tests for behaviour changes.
+- If you change `packages/`, `web/` or `config/`, add or update a bullet under
+  [Unreleased](CHANGELOG.md#unreleased). For docs-only or CI-only changes in
+  those directories, ask a maintainer to apply the `skip-changelog` label.
 - Conventional commit subjects are appreciated (`fix:`, `feat:`, `docs:`).
 - A change to a governed tool's tier, the policy gate or the audit chain needs a test
   that shows the control still holds.

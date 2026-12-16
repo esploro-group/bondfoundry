@@ -1,0 +1,76 @@
+name: Changelog
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  unreleased:
+    name: Unreleased entry
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check for an Unreleased entry
+        shell: bash
+        run: |
+          python3 -I - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+
+          def git(*args):
+              return subprocess.check_output(["git", *args], text=True)
+
+
+          def entries(ref):
+              markdown = git("show", f"{ref}:CHANGELOG.md")
+              # Strip HTML comments in linear time (no regex over PR content).
+              chunks, pos = [], 0
+              while True:
+                  start = markdown.find("<!--", pos)
+                  if start == -1:
+                      chunks.append(markdown[pos:])
+                      break
+                  end = markdown.find("-->", start + 4)
+                  if end == -1:
+                      chunks.append(markdown[pos:start])
+                      break
+                  chunks.append(markdown[pos:start])
+                  pos = end + 3
+              markdown = "".join(chunks)
+              section = re.search(
+                  r"^## (?:Unreleased|\[Unreleased\])[ \t]*\n(.*?)(?=^## |\Z)",
+                  markdown,
+                  re.MULTILINE | re.DOTALL,
+              )
+              if not section:
+                  raise SystemExit("CHANGELOG.md is missing its Unreleased section.")
+              bullets = re.findall(r"^[-*+] ([^\n]*(?:\n[ \t]+[^\n]*)*)", section[1], re.MULTILINE)
+              return {" ".join(item.split()) for item in bullets if item.strip()}
+
+
+          pr = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())["pull_request"]
+          if any(label["name"] == "skip-changelog" for label in pr["labels"]):
+              print("Changelog check skipped by the skip-changelog label.")
+              raise SystemExit(0)
+
+          base, head = pr["base"]["sha"], pr["head"]["sha"]
+          if not all(re.fullmatch(r"[0-9a-f]{40}", sha) for sha in (base, head)):
+              raise SystemExit("Missing or invalid pull request commit SHA.")
+          start = git("merge-base", base, head).strip()
+          if not git("diff", "--name-only", "--no-renames", start, head, "--", "packages/", "web/", "config/"):
+              print("No changes under packages/, web/ or config/.")
+              raise SystemExit(0)
+
+          if not entries(head) - entries(start):
+              raise SystemExit("Add or update a bullet under Unreleased in CHANGELOG.md.")
+          PY

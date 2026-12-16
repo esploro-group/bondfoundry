@@ -5,6 +5,12 @@ Notable changes to BondFoundry. The format follows
 
 ## Unreleased
 
+### Added
+
+- Document the public interfaces, CI compatibility matrix and upgrade steps.
+  Pull requests changing `packages/`, `web/` or `config/` now require an
+  Unreleased entry unless labelled `skip-changelog` (#65).
+
 ### Fixed
 
 - ECB euro area yield curves now use the published continuously compounded spot
@@ -34,3 +40,11 @@ Notable changes to BondFoundry. The format follows
   single-tenant deployments. Unknown people with none of these get 403 and are not created.
   `X-Tenant-Id` is only a consistency check: a value that differs from the resolved tenant gets
   403. `llm:` and `engine:` actors are unchanged. See ADR 004.
+
+## 0.3.0
+
+### Added
+
+- [FIX 4.4 gateway](documentation/integrations/oms-fix.md) for order management systems.
+- Approval notifications via [Slack](documentation/integrations/slack.md)
+  and [Microsoft Teams](documentation/integrations/teams.md) webhooks.
