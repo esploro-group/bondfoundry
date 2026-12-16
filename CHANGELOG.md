@@ -5,6 +5,13 @@ Notable changes to BondFoundry. The format follows
 
 ## Unreleased
 
+### Fixed
+
+- Trade and curve responses now return `created_at` as a full ISO 8601 timestamp instead of a
+  date. This fixes HTTP 500 errors when validating trades created at non-midnight times and
+  preserves the creation time for curves
+  ([#81](https://github.com/esploro-group/bondfoundry/issues/81)).
+
 ### Security
 
 - The engine REST API no longer lets a client choose a person's tenant

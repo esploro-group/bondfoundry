@@ -43,7 +43,7 @@ class CurveResponse(BaseModel):
                     {"term": 10.0, "rate": 0.0445, "maturity_date": "2034-01-15"},
                     {"term": 30.0, "rate": 0.0460, "maturity_date": "2054-01-15"},
                 ],
-                "created_at": "2024-01-15",
+                "created_at": "2024-01-15T09:30:00",
             }
         },
     )
@@ -57,7 +57,7 @@ class CurveResponse(BaseModel):
     interpolation: str
     day_count: str | None
     points: list[CurvePointResponse] = Field(description="Curve points")
-    created_at: datetime.date = Field(description="Creation timestamp")
+    created_at: datetime.datetime = Field(description="Creation timestamp")
 
 
 class CurveCreate(BaseModel):

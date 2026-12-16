@@ -77,7 +77,7 @@ async def list_curves(
                 day_count=curve.day_count,
                 interpolation=curve.interpolation,
                 points=points,
-                created_at=curve.created_at.date(),
+                created_at=curve.created_at,
             )
         )
 
@@ -128,7 +128,7 @@ async def get_latest_curve(
         day_count=curve.day_count,
         interpolation=curve.interpolation,
         points=points,
-        created_at=curve.created_at.date(),
+        created_at=curve.created_at,
     )
 
 
@@ -171,7 +171,7 @@ async def get_curve(
         day_count=curve.day_count,
         interpolation=curve.interpolation,
         points=points,
-        created_at=curve.created_at.date(),
+        created_at=curve.created_at,
     )
 
 

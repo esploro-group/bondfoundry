@@ -1,6 +1,6 @@
 """Trade API schemas."""
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -62,7 +62,7 @@ class TradeResponse(TradeBase):
                 "currency": "USD",
                 "counterparty": "DEALER001",
                 "source": "API",
-                "created_at": "2024-01-15",
+                "created_at": "2024-01-15T09:30:00",
                 "signed_quantity": 1000000,
             }
         },
@@ -70,7 +70,7 @@ class TradeResponse(TradeBase):
 
     id: int = Field(description="Internal trade ID")
     source: TradeSource = Field(description="Source of trade data")
-    created_at: date = Field(description="Creation timestamp")
+    created_at: datetime = Field(description="Creation timestamp")
     signed_quantity: Decimal = Field(description="Signed quantity (negative for sells)")
 
 
