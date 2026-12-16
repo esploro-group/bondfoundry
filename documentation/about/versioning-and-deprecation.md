@@ -6,7 +6,7 @@ description: Semver, deprecation policy, and how breaking changes are communicat
 
 - **SemVer at the workspace level.** All packages in `packages/` use the same release
   version and are bumped together; CI enforces this with the
-  [version check](../../scripts/ci/check_package_versions.py).
+  version check in `scripts/ci/check_package_versions.py`.
 - **Alpha policy (current).** Breaking changes can land in any minor; we call them out in the changelog. Operators should pin exact versions.
 - **Post-v1.0 policy.** Breaking changes only in major versions, with at least one minor of warning + deprecation shim where feasible. The policy clause names + audit row schema are stability-critical and will get a longer deprecation window (two majors).
 - **Security fixes.** Only the latest minor receives security fixes during alpha. From v1.0, we support the latest two minors.
