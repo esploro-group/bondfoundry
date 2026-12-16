@@ -2,7 +2,7 @@
 
 Auth is handled by ``bondfoundry_authlib`` (signed-cookie sessions,
 OIDC bearer, header-trust) — never by this module. The legacy
-``X-API-Key`` middleware was removed in 0.2.0.
+``X-API-Key`` middleware was removed.
 """
 
 from __future__ import annotations

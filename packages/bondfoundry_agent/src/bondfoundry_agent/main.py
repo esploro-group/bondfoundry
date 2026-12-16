@@ -32,7 +32,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 
-from bondfoundry_agent import mcp_client
+from bondfoundry_agent import __version__, mcp_client
 from bondfoundry_agent.agent.loop import chat_turn, chat_turn_stream
 from bondfoundry_agent.agent.system_prompt import render_system_prompt
 from bondfoundry_agent.config import AgentSettings, load_agent_settings
@@ -122,7 +122,7 @@ def create_app(settings: AgentSettings | None = None) -> FastAPI:
     except Exception:
         _OTEL_AVAILABLE = False
 
-    app = FastAPI(title="bondfoundry-agent", version="0.2.0")
+    app = FastAPI(title="bondfoundry-agent", version=__version__)
     if _OTEL_AVAILABLE:
         instrument_fastapi(app)
     app.add_middleware(
@@ -436,7 +436,7 @@ def create_app(settings: AgentSettings | None = None) -> FastAPI:
         return {
             "status": "ok",
             "environment": settings.environment,
-            "version": "0.2.0",
+            "version": app.version,
             "mcp_pool": mcp_client.pool_stats(),
         }
 

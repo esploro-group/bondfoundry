@@ -20,6 +20,7 @@ from bondfoundry_authlib import install_auth_middleware, install_auth_routes
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from . import __version__
 from .api.routers import curves, instruments, positions, pricing, reports, trades
 from .config import get_settings
 from .logging import get_logger, setup_logging
@@ -50,7 +51,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     )
     logger.info(
         "Starting BondFoundry engine REST API",
-        extra={"environment": settings.environment, "version": "0.2.0"},
+        extra={"environment": settings.environment, "version": app.version},
     )
     yield
     logger.info("Shutting down BondFoundry engine REST API")
@@ -79,7 +80,7 @@ def create_app() -> FastAPI:
             "Fixed-income post-trade and risk engine for BondFoundry. "
             "Tenant + portfolio scoped, authenticated via OIDC or header-trust."
         ),
-        version="0.2.0",
+        version=__version__,
         docs_url=docs_url,
         redoc_url=redoc_url,
         openapi_tags=TAGS_METADATA,
@@ -132,7 +133,7 @@ def create_app() -> FastAPI:
         return HealthResponse(
             status="healthy" if all_ok else "degraded",
             service="bondfoundry-engine",
-            version="0.2.0",
+            version=app.version,
             timestamp=datetime.now(UTC).isoformat(),
             checks=checks,
         )
@@ -141,7 +142,7 @@ def create_app() -> FastAPI:
     async def root() -> dict[str, Any]:
         return {
             "message": "BondFoundry engine",
-            "version": "0.2.0",
+            "version": app.version,
             "environment": settings.environment,
             "docs": "/docs",
             "health": "/healthz",

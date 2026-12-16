@@ -7,6 +7,7 @@ Notable changes to BondFoundry. The format follows
 
 ### Fixed
 
+- Engine and agent APIs now report their respective package versions (#21).
 - Kubernetes manifests now set `BONDFOUNDRY_ENV` to `prod` or `staging`, disabling the
   development demo actor fallback. Update external secrets to supply
   `BONDFOUNDRY_SESSION_SECRET` in place of `SECRET_KEY`
