@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..models.instrument import (
     CouponFrequency,
@@ -114,22 +114,16 @@ class InstrumentResponse(InstrumentBase):
                 "maturity_date": "2025-01-15",
                 "face_value": 100,
                 "calendar": "US",
-                "created_at": "2024-01-15",
-                "updated_at": "2024-01-15",
+                "created_at": "2024-01-15T09:30:00",
+                "updated_at": "2024-01-15T15:45:00",
             }
         },
     )
 
     id: int = Field(description="Internal ID")
     isin: str = Field(description="ISIN identifier")
-    created_at: date = Field(description="Creation timestamp")
-    updated_at: date = Field(description="Last update timestamp")
-
-    @field_validator("created_at", "updated_at", mode="before")
-    @classmethod
-    def timestamp_to_date(cls, value: object) -> object:
-        """Keep the date-only API representation of ORM timestamps."""
-        return value.date() if isinstance(value, datetime) else value
+    created_at: datetime = Field(description="Creation timestamp")
+    updated_at: datetime = Field(description="Last update timestamp")
 
 
 class InstrumentSearch(BaseModel):

@@ -21,5 +21,5 @@ def test_demo_instrument_response(spec: dict[str, object]) -> None:
 
     assert data["issue_date"] == spec["issue_date"]
     assert data["maturity_date"] == spec["maturity_date"]
-    assert data["created_at"] == "2024-12-16"
-    assert data["updated_at"] == "2024-12-17"
+    assert data["created_at"] == "2024-12-16T09:30:00"
+    assert data["updated_at"] == "2024-12-17T15:45:00"
