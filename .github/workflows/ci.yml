@@ -23,6 +23,12 @@ jobs:
       - name: Sync workspace
         run: uv sync --all-extras --all-packages
 
+      - name: Test release version guard
+        run: uv run python scripts/ci/test_package_versions.py
+
+      - name: Check workspace package versions
+        run: uv run python scripts/ci/check_package_versions.py
+
       - name: Ruff check
         run: uv run ruff check .
 

@@ -4,10 +4,18 @@ description: Semver, deprecation policy, and how breaking changes are communicat
 
 # Versioning and deprecation
 
-- **Semver** at the package level. Each package in `packages/` carries its own version. The agent + engine pair share a major version.
+- **SemVer at the workspace level.** All packages in `packages/` use the same release
+  version and are bumped together; CI enforces this with the
+  [version check](../../scripts/ci/check_package_versions.py).
 - **Alpha policy (current).** Breaking changes can land in any minor; we call them out in the changelog. Operators should pin exact versions.
 - **Post-v1.0 policy.** Breaking changes only in major versions, with at least one minor of warning + deprecation shim where feasible. The policy clause names + audit row schema are stability-critical and will get a longer deprecation window (two majors).
 - **Security fixes.** Only the latest minor receives security fixes during alpha. From v1.0, we support the latest two minors.
+
+## What counts as a breaking change
+
+After v1.0, an incompatible change to a documented public surface below requires a major
+version. During alpha, it may ship in a minor release, but must be called out in the
+changelog and upgrade notes.
 
 ## Public surface
 
@@ -15,10 +23,12 @@ description: Semver, deprecation policy, and how breaking changes are communicat
 |---|---|---|
 | Python names exported in a package's top-level `__all__` | Public, alpha | Each package's `src/<package>/__init__.py` |
 | CLI commands and documented flags | Public, alpha | [CLI reference](../reference/cli.md) and `[project.scripts]` in each package's `pyproject.toml` |
-| MCP tool names, arguments and results | Public, alpha | [Governed tools](../reference/mcp-tools.md) and [desk tools](../integrations/mcp-clients.md) |
-| Engine REST methods and paths under `/api/v1` | Public, alpha | [REST API](../reference/rest-api.md) |
+| MCP tool names, argument schemas and results | Public, alpha | [Governed tools](../reference/mcp-tools.md) and [desk tools](../integrations/mcp-clients.md) |
+| Engine REST methods, paths, request schemas and response schemas under `/api/v1` | Public, alpha | [REST API](../reference/rest-api.md) |
 | `config/policy.yaml` keys and clauses | Public, alpha. We prefer adding keys. Renames support both spellings for one minor. Clause names get two majors of notice after v1.0. | [Policy schema](../reference/policy-yaml-schema.md) |
 | `audit_events` row shape, including `framework_ref`, `prev_hash` and `row_hash` | Public, alpha. Two majors of notice after v1.0. | [Audit schema](../reference/audit-events-schema.md) and the engine's `models/audit.py` |
+| Environment-variable names, accepted values, defaults and precedence | Public, alpha | `.env.example`, deployment manifests and the configuration reference |
+| Database schema and Alembic migration/upgrade behavior | Public, alpha | Engine Alembic revisions and deployment runbooks |
 
 The Python packages with top-level exports are `bondfoundry_authlib`, `bondfoundry_eval`,
 `bondfoundry_finos`, `bondfoundry_fix`, `bondfoundry_notifications` and `bondfoundry_policy`.
