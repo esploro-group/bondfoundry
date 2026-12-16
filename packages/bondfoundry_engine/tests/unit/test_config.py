@@ -48,18 +48,19 @@ class TestSettings:
             "https://app.example.com",
         ]
 
-    def test_is_production_false(self):
-        """Test is_production returns False for development."""
-        settings = Settings(environment="development")
-        assert settings.is_production is False
-
-    def test_is_production_true(self, monkeypatch):
-        """Test is_production returns True for production aliases."""
+    @pytest.mark.parametrize("env", ["dev", "staging", "prod", "production"])
+    def test_environment(self, monkeypatch: pytest.MonkeyPatch, env: str) -> None:
         monkeypatch.setenv("BONDFOUNDRY_SESSION_SECRET", "x" * 64)
-        for env in ("production", "prod"):
-            monkeypatch.setenv("BONDFOUNDRY_ENV", env)
-            settings = Settings(_env_file=None, cors_origins="https://app.example.com")
-            assert settings.is_production is True
+        monkeypatch.setenv("BONDFOUNDRY_ENV", env)
+        settings = Settings(_env_file=None, cors_origins="https://app.example.com")
+        assert settings.environment == ("prod" if env == "production" else env)
+        assert settings.is_production == (env in ("prod", "production"))
+
+    @pytest.mark.parametrize("env", ["prd", "Prod ", "prod ", "DEV", "", " "])
+    def test_invalid_environment(self, monkeypatch: pytest.MonkeyPatch, env: str) -> None:
+        monkeypatch.setenv("BONDFOUNDRY_ENV", env)
+        with pytest.raises(ValueError, match="BONDFOUNDRY_ENV"):
+            Settings(_env_file=None)
 
     def test_database_settings(self):
         """Test database configuration."""

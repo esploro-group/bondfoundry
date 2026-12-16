@@ -97,8 +97,8 @@ def create_app() -> FastAPI:
         allow_headers=["Authorization", "Content-Type", "X-Correlation-ID", "X-Tenant-Id"],
     )
 
-    install_auth_middleware(app)
-    install_auth_routes(app)
+    install_auth_middleware(app, env=settings.environment)
+    install_auth_routes(app, env=settings.environment)
     setup_observability_middleware(
         app,
         enable_rate_limit=settings.rate_limit_enabled,

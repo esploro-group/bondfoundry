@@ -136,8 +136,8 @@ def create_app(settings: AgentSettings | None = None) -> FastAPI:
         allow_headers=["*"],
     )
 
-    install_auth_middleware(app)
-    install_auth_routes(app)
+    install_auth_middleware(app, env=settings.environment)
+    install_auth_routes(app, env=settings.environment)
 
     app.state.settings = settings
     app.state.policy_cfg = policy_cfg

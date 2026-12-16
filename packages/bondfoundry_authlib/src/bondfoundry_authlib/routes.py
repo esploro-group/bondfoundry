@@ -27,6 +27,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from bondfoundry_authlib.backend import AuthError
+from bondfoundry_authlib.environment import Environment, auth_environment
 from bondfoundry_authlib.oidc import (
     OIDCConfig,
     OIDCSession,
@@ -58,11 +59,7 @@ def _state_serializer() -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(secret, salt="bondfoundry-oauth-state")
 
 
-def _cookie_secure() -> bool:
-    return os.environ.get("BONDFOUNDRY_ENV", "dev").lower() == "prod"
-
-
-def _build_router(config: OIDCConfig) -> APIRouter:
+def _build_router(config: OIDCConfig, *, secure: bool) -> APIRouter:
     router = APIRouter(prefix="/auth", tags=["auth"])
 
     @router.get("/login")
@@ -87,7 +84,7 @@ def _build_router(config: OIDCConfig) -> APIRouter:
             max_age=STATE_TTL_SECONDS,
             httponly=True,
             samesite="lax",
-            secure=_cookie_secure(),
+            secure=secure,
             path="/auth/",
         )
         return response
@@ -148,7 +145,7 @@ def _build_router(config: OIDCConfig) -> APIRouter:
             next_url = "/"
 
         response = RedirectResponse(url=next_url, status_code=302)
-        set_session_cookie(response, session, secure=_cookie_secure())
+        set_session_cookie(response, session, secure=secure)
         response.delete_cookie(STATE_COOKIE_NAME, path="/auth/")
         return response
 
@@ -185,12 +182,13 @@ def _build_router(config: OIDCConfig) -> APIRouter:
     return router
 
 
-def install_auth_routes(app: FastAPI) -> None:
+def install_auth_routes(app: FastAPI, *, env: Environment | None = None) -> None:
     """Mount the /auth/* routes on the FastAPI app.
 
     For ``header-trust``, mounts only ``/auth/me`` (the proxy handles
     login/logout upstream).
     """
+    env = auth_environment(env)
     backend_name = os.environ.get("BONDFOUNDRY_AUTH_BACKEND", "header-trust")
     if backend_name != "oidc":
         slim = APIRouter(prefix="/auth", tags=["auth"])
@@ -214,7 +212,7 @@ def install_auth_routes(app: FastAPI) -> None:
         return
 
     config = load_oidc_config()
-    app.include_router(_build_router(config))
+    app.include_router(_build_router(config, secure=env == "prod"))
 
 
 __all__ = ["install_auth_routes"]

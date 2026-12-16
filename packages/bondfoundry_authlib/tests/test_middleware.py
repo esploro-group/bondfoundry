@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 
 import pytest
@@ -45,17 +46,30 @@ def test_public_path_bypasses_auth() -> None:
     assert r.status_code == 200
 
 
-def test_dev_fallback_when_unauth_and_header_trust(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_dev_fallback_when_unauth_and_header_trust(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="bondfoundry_authlib.middleware")
     monkeypatch.setenv("BONDFOUNDRY_ENV", "dev")
     monkeypatch.setenv("BONDFOUNDRY_AUTH_BACKEND", "header-trust")
     client = TestClient(make_app())
     r = client.get("/whoami")
     assert r.status_code == 200
     assert r.json()["actor_id"] == "human:demo-user"
+    client.get("/whoami")
+    client.get("/whoami", headers={"X-Actor-Id": "human:alice"})
+    client.get("/healthz")
+    records = [r for r in caplog.records if r.name == "bondfoundry_authlib.middleware"]
+    assert [(r.levelno, r.message) for r in records] == [
+        (logging.WARNING, "Demo actor fallback enabled (environment=dev, backend=header-trust)"),
+        (logging.INFO, "Demo actor fallback used for GET /whoami"),
+        (logging.INFO, "Demo actor fallback used for GET /whoami"),
+    ]
 
 
-def test_prod_refuses_unauth_request(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("BONDFOUNDRY_ENV", "prod")
+@pytest.mark.parametrize("env", ["staging", "prod", "production"])
+def test_non_dev_refuses_unauth_request(monkeypatch: pytest.MonkeyPatch, env: str) -> None:
+    monkeypatch.setenv("BONDFOUNDRY_ENV", env)
     monkeypatch.setenv("BONDFOUNDRY_AUTH_BACKEND", "header-trust")
     client = TestClient(make_app())
     r = client.get("/whoami", headers={"Accept": "application/json"})

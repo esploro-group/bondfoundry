@@ -19,6 +19,7 @@ Examples::
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import sys
 from collections.abc import Sequence
@@ -79,6 +80,7 @@ def _run_governed(transport: str, host: str | None, port: int | None) -> None:
     from bondfoundry.observability import init_tracing
     from bondfoundry.observability.instrumentation import instrument_httpx
 
+    from ..config import get_settings
     from .auth import actor_id_var, tenant_id_var
     from .server import build_app, build_http_app
 
@@ -87,9 +89,13 @@ def _run_governed(transport: str, host: str | None, port: int | None) -> None:
     mcp = build_app()
 
     if transport == "stdio":
+        env = get_settings().environment
         actor = os.environ.get("BONDFOUNDRY_ACTOR_ID")
         tenant = os.environ.get("BONDFOUNDRY_TENANT_ID")
-        if not actor and os.environ.get("BONDFOUNDRY_ENV", "dev").lower() == "dev":
+        if not actor and env == "dev":
+            logging.getLogger(__name__).warning(
+                "Demo actor fallback enabled (environment=%s, backend=stdio)", env
+            )
             actor = os.environ.get("BONDFOUNDRY_DEMO_HUMAN_ACTOR", "human:demo-user")
             tenant = tenant or os.environ.get("BONDFOUNDRY_DEMO_TENANT", "demo")
         if not actor or not tenant:

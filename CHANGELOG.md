@@ -18,6 +18,10 @@ Notable changes to BondFoundry. The format follows
 
 ### Security
 
+- Invalid `BONDFOUNDRY_ENV` values now fail at startup. Use exactly `dev`, `staging`, `prod`
+  or `production` (an alias for `prod`). An unset variable still defaults to `dev`
+  ([#84](https://github.com/esploro-group/bondfoundry/issues/84)).
+
 - The engine REST API no longer lets a client choose a person's tenant
   ([#61](https://github.com/esploro-group/bondfoundry/issues/61)). A `human:*` actor's tenant now
   comes from its existing `actors` row, from a verified OIDC claim named by the new

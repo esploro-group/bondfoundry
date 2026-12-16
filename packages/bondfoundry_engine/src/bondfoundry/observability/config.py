@@ -36,6 +36,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
+from bondfoundry_authlib import environment
+
 logger = logging.getLogger("bondfoundry.observability")
 
 try:  # pragma: no cover — branch covered by either path
@@ -70,7 +72,7 @@ class OTelConfig:
         return cls(
             service_name=service_name,
             exporter_endpoint=os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"),
-            environment=os.environ.get("BONDFOUNDRY_ENV", "dev"),
+            environment=environment(),
             sample_ratio=float(os.environ.get("OTEL_TRACE_SAMPLE_RATIO", "1.0")),
         )
 

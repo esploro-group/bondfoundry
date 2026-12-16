@@ -4,18 +4,12 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated
 
+from bondfoundry_authlib import Environment
+from bondfoundry_authlib import environment as parse_environment
+from pydantic import AliasChoices, BeforeValidator, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
-
-Environment = Literal["dev", "staging", "prod"]
-
-
-def _default_environment() -> Environment:
-    raw = os.environ.get("BONDFOUNDRY_ENV", "dev").lower()
-    if raw not in {"dev", "staging", "prod"}:
-        return "dev"
-    return raw  # type: ignore[return-value]
 
 
 class AgentSettings(BaseSettings):
@@ -24,6 +18,7 @@ class AgentSettings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        populate_by_name=True,
     )
 
     db_path: Path = Path("./data/agent.db")
@@ -36,12 +31,10 @@ class AgentSettings(BaseSettings):
     engine_mcp_url: str = os.environ.get("BONDFOUNDRY_ENGINE_MCP_URL", "http://localhost:8001/mcp")
     policy_file: Path = Path(os.environ.get("BONDFOUNDRY_POLICY_FILE", "config/policy.yaml"))
 
-    environment: Environment = "dev"
-
-    def __init__(self, **kwargs: Any) -> None:
-        if "environment" not in kwargs and "BONDFOUNDRY_AGENT_ENVIRONMENT" not in os.environ:
-            kwargs["environment"] = _default_environment()
-        super().__init__(**kwargs)
+    environment: Annotated[Environment, BeforeValidator(parse_environment)] = Field(
+        default="dev",
+        validation_alias=AliasChoices("BONDFOUNDRY_ENV", "BONDFOUNDRY_AGENT_ENVIRONMENT"),
+    )
 
 
 def load_agent_settings() -> AgentSettings:

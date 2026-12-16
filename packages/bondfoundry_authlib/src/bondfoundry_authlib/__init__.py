@@ -8,6 +8,7 @@ from bondfoundry_authlib.backend import (
     get_auth_backend,
     register_auth_backend,
 )
+from bondfoundry_authlib.environment import Environment, environment
 from bondfoundry_authlib.middleware import install_auth_middleware
 from bondfoundry_authlib.oidc import (
     OIDCBackend,
@@ -31,6 +32,7 @@ __all__ = [
     "AuthBackend",
     "AuthError",
     "AuthResult",
+    "Environment",
     "HeaderTrustBackend",
     "OIDCBackend",
     "OIDCConfig",
@@ -39,6 +41,7 @@ __all__ = [
     "clear_session_cookie",
     "decode_session",
     "encode_session",
+    "environment",
     "get_auth_backend",
     "get_session_from_request",
     "install_auth_middleware",

@@ -9,8 +9,11 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Annotated
 
-from pydantic import Field, model_validator
+from bondfoundry_authlib import Environment
+from bondfoundry_authlib import environment as parse_environment
+from pydantic import BeforeValidator, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -20,7 +23,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     # ---- Environment ------------------------------------------------
-    environment: str = Field(default="dev", validation_alias="BONDFOUNDRY_ENV")
+    environment: Annotated[Environment, BeforeValidator(parse_environment)] = Field(
+        default="dev", validation_alias="BONDFOUNDRY_ENV"
+    )
     log_level: str = "INFO"
     log_json: bool = True
 
@@ -99,7 +104,7 @@ class Settings(BaseSettings):
 
     @property
     def is_production(self) -> bool:
-        return self.environment.lower() in ("production", "prod")
+        return self.environment == "prod"
 
 
 @lru_cache

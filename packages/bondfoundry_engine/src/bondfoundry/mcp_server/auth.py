@@ -22,7 +22,9 @@ from starlette.applications import Starlette
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
+from starlette.types import ASGIApp
 
+from ..config import get_settings
 from ..models import Actor, ActorKind, Tenant
 
 logger = logging.getLogger("bondfoundry.mcp_server.auth")
@@ -86,6 +88,10 @@ async def resolve_or_provision(session: AsyncSession, actor_id: str, tenant_id: 
 
 
 class _ActorMiddleware(BaseHTTPMiddleware):
+    def __init__(self, app: ASGIApp, *, demo_fallback: bool) -> None:
+        super().__init__(app)
+        self.demo_fallback = demo_fallback
+
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
@@ -94,7 +100,8 @@ class _ActorMiddleware(BaseHTTPMiddleware):
 
         actor_id = request.headers.get("x-actor-id") or os.environ.get("BONDFOUNDRY_ACTOR_ID")
         tenant_id = request.headers.get("x-tenant-id") or os.environ.get("BONDFOUNDRY_TENANT_ID")
-        if not actor_id and os.environ.get("BONDFOUNDRY_ENV", "dev").lower() == "dev":
+        if not actor_id and self.demo_fallback:
+            logger.info("Demo actor fallback used for %s %s", request.method, request.url.path)
             actor_id = os.environ.get("BONDFOUNDRY_DEMO_HUMAN_ACTOR", "human:demo-user")
             tenant_id = tenant_id or os.environ.get("BONDFOUNDRY_DEMO_TENANT", "demo")
 
@@ -119,4 +126,7 @@ def install_actor_middleware(app: Starlette) -> None:
     falls back to the demo actor/tenant pair so interactive testing
     works without a header chain.
     """
-    app.add_middleware(_ActorMiddleware)
+    env = get_settings().environment
+    if env == "dev":
+        logger.warning("Demo actor fallback enabled (environment=%s, backend=header-trust)", env)
+    app.add_middleware(_ActorMiddleware, demo_fallback=env == "dev")

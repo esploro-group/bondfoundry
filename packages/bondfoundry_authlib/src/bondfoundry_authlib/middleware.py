@@ -28,6 +28,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from bondfoundry_authlib.backend import AuthError, AuthResult, get_auth_backend
+from bondfoundry_authlib.environment import Environment, auth_environment
 from bondfoundry_authlib.sessions import get_session_from_request
 
 logger = logging.getLogger("bondfoundry_authlib.middleware")
@@ -47,9 +48,16 @@ def _is_public(path: str) -> bool:
     return any(path == p.rstrip("/") or path.startswith(p) for p in PUBLIC_PATH_PREFIXES)
 
 
-def install_auth_middleware(app: FastAPI) -> None:
+def install_auth_middleware(app: FastAPI, *, env: Environment | None = None) -> None:
     """Install the auth middleware. Safe to call once per FastAPI app."""
+    env = auth_environment(env)
     backend_name = os.environ.get("BONDFOUNDRY_AUTH_BACKEND", "header-trust")
+
+    demo_fallback = env == "dev" and backend_name == "header-trust"
+    if demo_fallback:
+        logger.warning(
+            "Demo actor fallback enabled (environment=%s, backend=%s)", env, backend_name
+        )
 
     @app.middleware("http")
     async def auth_middleware(
@@ -84,8 +92,8 @@ def install_auth_middleware(app: FastAPI) -> None:
             # the demo actor. Keeps `make demo` + tests usable without
             # a proxy or cookie. Staging/prod refuses so operators get
             # an explicit signal that auth isn't wired.
-            env = os.environ.get("BONDFOUNDRY_ENV", "dev").lower()
-            if env == "dev" and backend_name == "header-trust":
+            if demo_fallback:
+                logger.info("Demo actor fallback used for %s %s", request.method, path)
                 request.state.actor_id = os.environ.get(
                     "BONDFOUNDRY_DEMO_HUMAN_ACTOR", "human:demo-user"
                 )

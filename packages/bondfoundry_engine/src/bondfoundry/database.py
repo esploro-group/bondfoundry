@@ -8,7 +8,6 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.pool import NullPool
 
 from .config import get_settings
 
@@ -31,8 +30,8 @@ class Database:
 
             self._engine = create_async_engine(
                 database_url,
-                echo=self.settings.environment == "development",
-                poolclass=NullPool if self.settings.environment == "test" else None,
+                echo=False,
+                poolclass=None,
             )
         return self._engine
 
