@@ -53,6 +53,7 @@ uv sync
 # Price 10mm of a 4.25% 2033 bond at a flat 4.40% yield, with a parallel shift ladder
 uv run bondfoundry-desk price --coupon 4.25 --maturity 2033-11-15 --flat-yield 4.40 \
   --notional 10000000 --ladder
+uv run bondfoundry-desk price --coupon 4.25 --maturity 2033-11-15 --clean-price 100
 
 # Ask the policy gate whether an LLM with the trader role may book a 25mm trade alone
 uv run bondfoundry-desk policy --tool create_trade --actor-kind llm --role trader --notional 25000000

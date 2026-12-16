@@ -5,6 +5,11 @@ Notable changes to BondFoundry. The format follows
 
 ## Unreleased
 
+### Added
+
+- `bondfoundry-desk price --clean-price` now calculates yield to maturity from a
+  clean price per 100 face ([#41](https://github.com/esploro-group/bondfoundry/issues/41)).
+
 ### Fixed
 
 - ECB euro area yield curves now use the published continuously compounded spot

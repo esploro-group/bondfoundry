@@ -267,7 +267,7 @@ def _file_market(path: Path, valuation_date: date, currency: str) -> MarketInput
     return MarketInput(curve=nodes, source=path.name, curve_date=observed)
 
 
-def _single_bond(args: argparse.Namespace) -> tuple[BondTerms, MarketInput, date]:
+def _single_bond(args: argparse.Namespace) -> tuple[BondTerms, date]:
     vd = date.fromisoformat(args.valuation_date) if args.valuation_date else date.today()
     terms = BondTerms(
         coupon_pct=Decimal(args.coupon),
@@ -278,12 +278,12 @@ def _single_bond(args: argparse.Namespace) -> tuple[BondTerms, MarketInput, date
         currency=args.currency,
         isin=args.isin,
     )
-    market = _market_from_args(args, vd, terms.currency)
-    return terms, market, vd
+    return terms, vd
 
 
 def cmd_spreads(args: argparse.Namespace) -> None:
-    terms, market, vd = _single_bond(args)
+    terms, vd = _single_bond(args)
+    market = _market_from_args(args, vd, terms.currency)
     swaps = _file_market(args.swap_curves, vd, terms.currency) if args.swap_curves else None
     try:
         clean = Decimal(args.clean_price)
@@ -300,7 +300,30 @@ def cmd_spreads(args: argparse.Namespace) -> None:
 
 
 def cmd_price(args: argparse.Namespace) -> None:
-    terms, market, vd = _single_bond(args)
+    terms, vd = _single_bond(args)
+    if args.clean_price is not None:
+        if args.krd or args.ladder or args.quantlib:
+            raise SystemExit("--clean-price cannot be used with --krd, --ladder or --quantlib")
+        try:
+            implied = analytics.yield_from_price(terms, Decimal(args.clean_price), vd)
+        except InvalidOperation as exc:
+            raise SystemExit("--clean-price must be a number") from exc
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
+        if args.json:
+            print(json.dumps(implied, indent=2))
+        else:
+            fields = (
+                "clean_price",
+                "dirty_price",
+                "accrued_interest",
+                "ytm_pct",
+                "settlement_date",
+            )
+            _print_kv("Yield from clean price", {key: implied[key] for key in fields})
+        return
+
+    market = _market_from_args(args, vd, terms.currency)
     notional = Decimal(args.notional)
     p = analytics.price(terms, market, vd, quantlib_cross_check=args.quantlib)
     r = analytics.risk(terms, market, vd, notional, include_key_rate_durations=args.krd)
@@ -417,8 +440,10 @@ def _parser() -> argparse.ArgumentParser:
     )
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    def market_flags(sp: argparse.ArgumentParser) -> None:
-        g = sp.add_mutually_exclusive_group()
+    def market_flags(sp: argparse.ArgumentParser, *, allow_clean_price: bool = False) -> None:
+        g = sp.add_mutually_exclusive_group(required=allow_clean_price)
+        if allow_clean_price:
+            g.add_argument("--clean-price", help="Solve for yield from a clean price per 100 face")
         g.add_argument("--flat-yield", help="Flat yield in percent, e.g. 4.4")
         g.add_argument(
             "--curves", help="Curve CSV (currency,tenor_years,rate_pct or engine layout)"
@@ -442,10 +467,10 @@ def _parser() -> argparse.ArgumentParser:
         sp.add_argument("--currency", default="USD")
         sp.add_argument("--isin")
         sp.add_argument("--json", action="store_true")
-        market_flags(sp)
 
     sp = sub.add_parser("price", help="Price + risk one bond")
     bond_flags(sp)
+    market_flags(sp, allow_clean_price=True)
     sp.add_argument("--notional", default="1000000", help="Face amount for DV01 / P&L")
     sp.add_argument("--krd", action="store_true", help="Key-rate durations")
     sp.add_argument("--ladder", action="store_true", help="±10/25/50/100bp parallel ladder")
@@ -454,6 +479,7 @@ def _parser() -> argparse.ArgumentParser:
 
     ss = sub.add_parser("spreads", help="G- and Z-spread in bp, plus I-spread with swaps")
     bond_flags(ss)
+    market_flags(ss)
     ss.add_argument("--clean-price", required=True, help="Clean price per 100 face")
     ss.add_argument(
         "--swap-curves", type=Path, help="Swap curve CSV in the same layout as --curves"
