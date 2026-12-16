@@ -7,6 +7,10 @@ Notable changes to BondFoundry. The format follows
 
 ### Fixed
 
+- ECB euro area yield curves now use the published continuously compounded spot
+  rates for discounting ([#36](https://github.com/esploro-group/bondfoundry/issues/36)).
+  Curves stored before this change keep their old PAR tag and annual-compounding
+  semantics; re-ingest ECB observations to replace them with the SPOT series.
 - Engine and agent APIs now report their respective package versions (#21).
 - Kubernetes manifests now set `BONDFOUNDRY_ENV` to `prod` or `staging`, disabling the
   development demo actor fallback. Update external secrets to supply
