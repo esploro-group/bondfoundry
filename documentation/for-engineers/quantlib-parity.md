@@ -8,7 +8,7 @@ BondFoundry ships two pricing engines side-by-side:
 
 | Backend | When to use | Performance | Coverage |
 |---|---|---|---|
-| `toy` (default) | CI, demos, FINOS reference implementation tour | very fast (<1ms per bond) | flat day-count, T+2 weekdays, single-currency |
+| `toy` (default) | CI, demos, FINOS reference implementation tour | very fast (<1ms per bond) | flat day-count, per-currency settlement lag and holidays, single-currency |
 | `quantlib` | Production deployments with regulatory or accounting use | ~5-15ms per bond | ACT/ACT (ISDA / AFB / ICMA), SIFMA / TARGET2 / JPX / BOE calendars, Brent YTM solver, KRD, callables, FRNs |
 
 Selection is one environment variable:

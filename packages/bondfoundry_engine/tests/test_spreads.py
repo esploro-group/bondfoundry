@@ -17,7 +17,7 @@ from bondfoundry.desk.analytics import (
 from bondfoundry.engines import BondRiskEngine
 from bondfoundry.models.instrument import InstrumentType
 
-AS_OF = date(2024, 12, 16)
+AS_OF = date(2024, 12, 17)  # USD settles T+1: Wednesday 18 December
 CURVE = MarketInput(
     curve=[
         CurveNode(tenor_years=D(t), rate_pct=D(r)) for t, r in [(1, "3.6"), (5, "4.1"), (20, "4.8")]
@@ -78,7 +78,7 @@ def test_interpolated_spreads_use_settlement_and_distinct_curves() -> None:
     assert result["benchmark"] == {
         "name": "Example USD",
         "source": "demo.csv",
-        "date": "2024-12-16",
+        "date": "2024-12-17",
         "rate_pct": "3.850000",
     }
     assert result["swap_benchmark"]["name"] == "USD swaps"

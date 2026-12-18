@@ -44,6 +44,7 @@ from ..domain.entities import CashflowType, CurvePoint, PricingResult, ScenarioS
 from ..engines import BondPricingEngine, BondRiskEngine, CashflowEngine
 from ..engines.cashflow import coupon_schedule
 from ..engines.risk import _BP, _REF_FACE, _central_risk, _Valuer
+from ..engines.settlement import settlement_date as settlement_date_for
 from ..engines.spreads import MAX_ITERATIONS, RATE_TOLERANCE, solve_spreads
 from ..models.instrument import (
     CouponFrequency,
@@ -58,7 +59,7 @@ ShiftType = Literal["parallel", "twist", "butterfly"]
 
 MODEL_DESCRIPTION = (
     "bondfoundry builtin DCF: linear-interpolated curve, annual compounding, "
-    "day-count year fractions, T+2 weekday settlement"
+    "day-count year fractions, per-currency settlement lag and holiday calendar"
 )
 
 _FREQ_MONTHS = {"annual": 12, "semiannual": 6, "quarterly": 3, "monthly": 1}
@@ -175,15 +176,9 @@ def _q(value: Decimal | None, places: str = "0.0001") -> str | None:
     return str(value.quantize(Decimal(places)))
 
 
-def default_settlement(valuation_date: date) -> date:
-    """Valuation date + 2 weekdays (no holiday calendar)."""
-    d = valuation_date
-    added = 0
-    while added < 2:
-        d += timedelta(days=1)
-        if d.weekday() < 5:
-            added += 1
-    return d
+def default_settlement(valuation_date: date, currency: str = "USD") -> date:
+    """Regular settlement for ``currency``: its lag and holiday calendar (USD T+1, EUR T+2)."""
+    return settlement_date_for(valuation_date, currency)
 
 
 def _default_issue_date(terms: BondTerms, on_or_before: date) -> date:
@@ -245,7 +240,7 @@ def price(
     """Clean / dirty price, accrued interest and yield to maturity (per 100 face)."""
     inst = build_instrument(terms, valuation_date)
     curve = build_curve(market, valuation_date, terms.currency)
-    settle = settlement_date or default_settlement(valuation_date)
+    settle = settlement_date or default_settlement(valuation_date, terms.currency)
     res = _pricing_engine.price_bond(inst, curve, valuation_date, settlement_date=settle)
     out = _price_result(terms, valuation_date, settle, res)
     if quantlib_cross_check:
@@ -314,7 +309,7 @@ def yield_from_price(
 ) -> dict[str, Any]:
     """Yield to maturity implied by a clean price (Newton-Raphson)."""
     inst = build_instrument(terms, valuation_date)
-    settle = settlement_date or default_settlement(valuation_date)
+    settle = settlement_date or default_settlement(valuation_date, terms.currency)
     ytm = _pricing_engine._calculate_ytm(inst, clean_price, settle)
     accrued = _cashflow_engine.calculate_accrued_interest(inst, settle) / terms.face_value * 100
     return {
@@ -350,7 +345,7 @@ def spreads(
     """G- and Z-spread over the supplied benchmark; I-spread only over explicit swaps."""
     inst = build_instrument(terms, valuation_date)
     curve = build_curve(market, valuation_date, terms.currency)
-    settle = settlement_date or default_settlement(valuation_date)
+    settle = settlement_date or default_settlement(valuation_date, terms.currency)
     tenor, ytm, z = solve_spreads(_pricing_engine, inst, curve, settle, clean_price)
     result = {
         "isin": terms.isin,
@@ -573,7 +568,7 @@ def cashflows(
 ) -> dict[str, Any]:
     """Remaining coupon and principal cashflows per ``face_value``."""
     inst = build_instrument(terms, valuation_date)
-    settle = settlement_date or default_settlement(valuation_date)
+    settle = settlement_date or default_settlement(valuation_date, terms.currency)
     flows = _cashflow_engine.generate_cashflows(inst, settle)
     return {
         "isin": terms.isin,

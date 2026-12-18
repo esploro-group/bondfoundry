@@ -23,7 +23,7 @@ class PricingRequest(BaseModel):
     isin: str = Field(min_length=12, max_length=12, description="Bond ISIN")
     as_of: datetime.date = Field(description="Valuation date")
     settlement_date: datetime.date | None = Field(
-        default=None, description="Settlement date (defaults to T+2)"
+        default=None, description="Settlement date (defaults to the currency's regular settlement)"
     )
     curve_id: int | None = Field(
         default=None, description="Curve ID to use (defaults to latest for currency)"

@@ -1,6 +1,5 @@
 """Pricing API router."""
 
-from datetime import date, timedelta
 from decimal import Decimal
 
 from fastapi import APIRouter, HTTPException, status
@@ -8,6 +7,7 @@ from fastapi import APIRouter, HTTPException, status
 from ...auth import ActorDep
 from ...domain.entities import ScenarioShift, YieldCurve
 from ...engines import BondPricingEngine, BondRiskEngine, CashflowEngine
+from ...engines.settlement import settlement_date as default_settlement_date
 from ...schemas import ErrorResponse
 from ...schemas.pricing import (
     BatchPricingRequest,
@@ -103,7 +103,13 @@ async def price_bond(
     # Calculate settlement date if not provided
     settlement_date = request.settlement_date
     if not settlement_date:
-        settlement_date = _add_business_days(request.as_of, 2)
+        try:
+            settlement_date = default_settlement_date(request.as_of, instrument.currency)
+        except KeyError as e:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"{e.args[0]}; pass settlement_date explicitly",
+            ) from e
 
     # Price the bond
     result = pricing_engine.price_bond(instrument, curve, request.as_of, settlement_date)
@@ -316,7 +322,7 @@ async def batch_price(
                 continue
 
             # Calculate settlement date
-            settlement_date = _add_business_days(request.as_of, 2)
+            settlement_date = default_settlement_date(request.as_of, instrument.currency)
 
             # Price
             result = pricing_engine.price_bond(instrument, curve, request.as_of, settlement_date)
@@ -345,14 +351,3 @@ async def batch_price(
         results=results,
         errors=errors,
     )
-
-
-def _add_business_days(start_date: date, days: int) -> date:
-    """Add business days to a date."""
-    result = start_date
-    added = 0
-    while added < days:
-        result = result + timedelta(days=1)
-        if result.weekday() < 5:
-            added += 1
-    return result

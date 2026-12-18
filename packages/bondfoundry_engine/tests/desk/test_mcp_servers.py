@@ -64,7 +64,7 @@ async def test_desk_price_bond_structured_result(desk) -> None:
     assert not res.isError
     out = res.structuredContent
     assert out is not None
-    assert out["settlement_date"] == "2025-06-04"
+    assert out["settlement_date"] == "2025-06-03"  # USD T+1
     assert abs(float(out["ytm_pct"]) - 4.40) < 0.01
 
 

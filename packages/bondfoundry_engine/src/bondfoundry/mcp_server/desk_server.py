@@ -116,7 +116,8 @@ def build_desk_app(
         curve: CurveArg = None,
         flat_yield_pct: FlatYieldArg = None,
         settlement_date: Annotated[
-            date | None, Field(description="Override settlement (default T+2 weekdays).")
+            date | None,
+            Field(description="Override settlement (default: the currency's regular settlement)."),
         ] = None,
         quantlib_cross_check: Annotated[
             bool, Field(description="Also price with QuantLib (needs the quantlib extra).")
@@ -142,7 +143,9 @@ def build_desk_app(
             Decimal, Field(gt=0, description="Clean price per 100 face, e.g. 98.75.")
         ],
         valuation_date: ValuationDate,
-        settlement_date: Annotated[date | None, Field(description="Default T+2 weekdays.")] = None,
+        settlement_date: Annotated[
+            date | None, Field(description="Default: the currency's regular settlement.")
+        ] = None,
     ) -> dict[str, Any]:
         return analytics.yield_from_price(bond, clean_price, valuation_date, settlement_date)
 
@@ -166,7 +169,9 @@ def build_desk_app(
         source: str | None = None,
         curve_date: date | None = None,
         swap_market: MarketInput | None = None,
-        settlement_date: Annotated[date | None, Field(description="Default T+2 weekdays.")] = None,
+        settlement_date: Annotated[
+            date | None, Field(description="Default: the currency's regular settlement.")
+        ] = None,
     ) -> dict[str, Any]:
         market = MarketInput(
             curve=curve,
@@ -222,7 +227,9 @@ def build_desk_app(
     def bond_cashflows(
         bond: BondTerms,
         valuation_date: ValuationDate,
-        settlement_date: Annotated[date | None, Field(description="Default T+2 weekdays.")] = None,
+        settlement_date: Annotated[
+            date | None, Field(description="Default: the currency's regular settlement.")
+        ] = None,
     ) -> dict[str, Any]:
         return analytics.cashflows(bond, valuation_date, settlement_date)
 

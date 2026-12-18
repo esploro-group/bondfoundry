@@ -7,6 +7,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from ..domain.entities import Cashflow, PricingResult, YieldCurve
 from ..models.instrument import DayCountConvention, Instrument
 from .cashflow import CashflowEngine
+from .settlement import settlement_date as default_settlement_date
 
 
 class BondPricingEngine:
@@ -37,7 +38,8 @@ class BondPricingEngine:
             instrument: Bond instrument to price
             curve: Yield curve for discounting
             as_of: Valuation date
-            settlement_date: Settlement date (defaults to as_of + 2 business days)
+            settlement_date: Settlement date (defaults to the currency's regular
+                settlement, see ``engines/settlement.py``)
 
         Returns:
             PricingResult with clean price, dirty price, accrued interest
@@ -55,9 +57,8 @@ class BondPricingEngine:
         *,
         curve: YieldCurve | None = None,
     ) -> PricingResult:
-        # Default settlement is T+2
         if settlement_date is None:
-            settlement_date = self._add_business_days(as_of, 2)
+            settlement_date = default_settlement_date(as_of, instrument.currency)
 
         # Generate future cashflows
         cashflows = self.cashflow_engine.generate_cashflows(instrument, settlement_date)
@@ -134,7 +135,7 @@ class BondPricingEngine:
             PricingResult with calculated prices
         """
         if settlement_date is None:
-            settlement_date = self._add_business_days(as_of, 2)
+            settlement_date = default_settlement_date(as_of, instrument.currency)
 
         # Generate cashflows
         cashflows = self.cashflow_engine.generate_cashflows(instrument, settlement_date)
@@ -317,25 +318,3 @@ class BondPricingEngine:
             if ytm < Decimal("-0.1") or ytm > 1:
                 break
         return ytm.quantize(yield_quantum, rounding=ROUND_HALF_UP)
-
-    @staticmethod
-    def _add_business_days(start_date: date, days: int) -> date:
-        """Add business days to a date (simple weekend skip).
-
-        Args:
-            start_date: Starting date
-            days: Number of business days to add
-
-        Returns:
-            Resulting date
-        """
-        result = start_date
-        added = 0
-
-        while added < days:
-            result = result + __import__("datetime").timedelta(days=1)
-            # Skip weekends (5=Saturday, 6=Sunday)
-            if result.weekday() < 5:
-                added += 1
-
-        return result

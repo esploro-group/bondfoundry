@@ -16,6 +16,18 @@ Notable changes to BondFoundry. The format follows
   Pull requests changing `packages/`, `web/` or `config/` now require an
   Unreleased entry unless labelled `skip-changelog` (#65).
 
+### Changed
+
+- The built-in engine, the REST pricing API and the desk tools now settle a bond on its
+  currency's lag and holiday calendar from the conventions table the QuantLib backend uses,
+  instead of two weekdays for every currency
+  ([#44](https://github.com/esploro-group/bondfoundry/issues/44)). This changes numbers:
+  USD and GBP bonds now settle one business day after the valuation date, so when no
+  `settlement_date` is given they carry one day less of accrued interest, and their prices,
+  yields and risk figures move with it. Every currency now also skips its calendar's
+  holidays. A currency outside the table (for example AUD) now raises an error instead of
+  settling T+2; the REST API returns 422 and asks for an explicit `settlement_date`.
+
 ### Fixed
 
 - `bondfoundry-engine` now depends on `sqlalchemy[asyncio]`, so an unlocked install

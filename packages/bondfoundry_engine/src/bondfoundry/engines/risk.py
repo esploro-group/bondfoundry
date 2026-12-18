@@ -14,6 +14,7 @@ from ..domain.entities import (
 from ..models.instrument import DayCountConvention, Instrument, InstrumentType
 from .cashflow import CashflowEngine
 from .pricing import BondPricingEngine
+from .settlement import settlement_date as default_settlement_date
 
 # _discount_schedule rounds the total PV to four places. Use a large face
 # so that rounding is negligible even in the second difference at ±1 bp.
@@ -33,7 +34,7 @@ class _Valuer:
     ) -> None:
         self.pricing = pricing
         self.instrument = instrument
-        self.settle = pricing._add_business_days(as_of, 2)
+        self.settle = default_settlement_date(as_of, instrument.currency)
         flows = pricing.cashflow_engine.generate_cashflows(
             instrument, self.settle, face_value=_REF_FACE
         )

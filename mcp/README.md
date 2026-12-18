@@ -56,7 +56,7 @@ Resources: `bondfoundry://desk/policy`, `bondfoundry://desk/tools`,
 Prompts: `price_and_risk`, `pre_trade_check`, `explain_control`.
 
 The analytics are a plain DCF model (linear-interpolated curve, annual compounding,
-day-count year fractions, T+2 weekday settlement), described in full by the
+day-count year fractions, per-currency settlement lag and holiday calendar), described in full by the
 `bondfoundry://desk/model` resource. They are for analysis and testing, not a
 substitute for a validated pricing library.
 

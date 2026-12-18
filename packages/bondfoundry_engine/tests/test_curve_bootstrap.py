@@ -151,7 +151,7 @@ def test_curve_clock_distinct_from_bond_clock(convention: str) -> None:
     from bondfoundry.engines.risk import BondRiskEngine
     from bondfoundry.engines.spreads import solve_spreads
 
-    settle, maturity = date(2024, 1, 17), date(2025, 1, 17)
+    settle, maturity = date(2024, 1, 16), date(2025, 1, 16)  # USD T+1
     bond = build_instrument(
         BondTerms(coupon_pct=D(0), maturity_date=maturity, day_count="30/360", face_value=D(100)),
         START,

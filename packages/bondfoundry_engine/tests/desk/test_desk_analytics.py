@@ -68,12 +68,12 @@ class TestPricing:
     def test_zero_coupon_matches_closed_form(self) -> None:
         bond = BondTerms(
             coupon_pct=D("0"),
-            maturity_date=date(2030, 6, 4),
-            issue_date=date(2020, 6, 4),
+            maturity_date=date(2030, 6, 3),
+            issue_date=date(2020, 6, 3),
             day_count="30/360",
         )
         p = analytics.price(bond, MarketInput(flat_yield_pct=D("4")), VD)
-        expected = D(100) / (D("1.04") ** 5)  # settles 2025-06-04, exactly 5y 30/360
+        expected = D(100) / (D("1.04") ** 5)  # USD T+1 settles 2025-06-03, exactly 5y 30/360
         assert D(p["clean_price"]) == pytest.approx(expected, abs=D("0.001"))
 
     def test_yield_from_price_inverts_price(self) -> None:
@@ -86,8 +86,8 @@ class TestPricing:
         assert cf["cashflows"][0]["date"] == "2025-11-15"
         assert cf["cashflows"][-1]["type"] == "principal"
         p = analytics.price(UST, CURVE, VD)
-        # settles 2025-06-04: 20 days of a 184-day half-year coupon of 2.125
-        assert D(p["accrued_interest"]) == pytest.approx(D("2.125") * 20 / 184, abs=D("0.001"))
+        # USD T+1 settles 2025-06-03: 19 days of a 184-day half-year coupon of 2.125
+        assert D(p["accrued_interest"]) == pytest.approx(D("2.125") * 19 / 184, abs=D("0.001"))
 
     def test_matured_bond_rejected(self) -> None:
         with pytest.raises(ValueError, match="maturity_date"):

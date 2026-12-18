@@ -10,7 +10,8 @@ What this module gets you over the toy engines:
 - Day-count via ``ql.Actual360 / ActualActual / Thirty360`` per
   ISDA/AFB/ICMA conventions, not a wall-clock fudge.
 - Settlement calendars (SIFMA, TARGET2, JPX, BankOfEngland, custom)
-  via ``ql.Calendar``. The toy engine assumes T+2 weekdays.
+  via ``ql.Calendar``. The toy engine reads the same lags and uses a small
+  holiday table for these calendars (``engines/settlement.py``).
 - Brent solver for YTM. Survives negative rates and non-USD bonds.
 - Nelson-Siegel / spline shifts via ``ql.FittedBondDiscountCurve``.
 - Callable / putable / FRN schedules via ``ql.CallableFixedRateBond``

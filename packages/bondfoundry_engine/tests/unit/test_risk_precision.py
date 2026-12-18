@@ -12,7 +12,7 @@ from bondfoundry.mcp_server import tools
 from mcp.server.fastmcp import FastMCP
 from mcp.shared.memory import create_connected_server_and_client_session
 
-AS_OF = date(2024, 12, 16)
+AS_OF = date(2024, 12, 17)  # USD settles T+1: Wednesday 18 December
 MARKET = analytics.MarketInput(flat_yield_pct=Decimal("4.5"))
 SIZE = Decimal("10000")  # 1 million on face 100
 
