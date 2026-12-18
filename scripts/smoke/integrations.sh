@@ -15,7 +15,7 @@ step "bondfoundry-desk price / spreads / policy / fix"
 uv run bondfoundry-desk price --coupon 4.25 --maturity 2033-11-15 --flat-yield 4.40 \
   --valuation-date 2025-06-02 --notional 10000000 --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["price"]["ytm_pct"]=="4.4000", d'
 uv run bondfoundry-desk spreads --coupon 4.25 --maturity 2033-11-15 --clean-price 98.50 \
-  --curves examples/data/demo_curves.csv --valuation-date 2024-12-16 --json \
+  --curves examples/data/demo_curves.csv --valuation-date 2024-12-17 --json \
   | python3 -c 'import json,sys; d=json.load(sys.stdin); assert (d["g_spread_bp"],d["z_spread_bp"])==("31.7684","30.4517"), d'
 uv run bondfoundry-desk policy --tool create_trade --actor-kind llm --role trader --notional 25000000 --json \
   | python3 -c 'import json,sys; assert json.load(sys.stdin)["decision"]=="RequireHumanApproval"'

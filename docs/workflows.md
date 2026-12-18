@@ -357,7 +357,7 @@ and Z-spread using the same remaining cash flows. All spreads are in basis point
 
 ```bash
 uv run bondfoundry-desk spreads --coupon 4.25 --maturity 2033-11-15 --clean-price 98.50 \
-  --curves examples/data/demo_curves.csv --valuation-date 2024-12-16 --json
+  --curves examples/data/demo_curves.csv --valuation-date 2024-12-17 --json
 ```
 
 With the default ACT/ACT (ISDA) discounting, this example returns `g_spread_bp`
