@@ -6,6 +6,13 @@ on:
   pull_request:
     branches: [main]
 
+# Least-privilege default: every job only reads the repo (checkout, tests,
+# builds, git-diff/grep guards). None pushes, comments, or edits issues, so no
+# job needs a wider scope. Codecov and upload-artifact don't use GITHUB_TOKEN
+# write scopes either. (Scorecard Token-Permissions)
+permissions:
+  contents: read
+
 jobs:
   lint-and-type-check:
     runs-on: ubuntu-latest
