@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from decimal import Decimal
 
+import pytest
 from bondfoundry_policy.thresholds import (
     InMemoryLedgerStore,
     LedgerKey,
@@ -121,3 +122,45 @@ def test_reset_clears_per_key() -> None:
     ledger.reset(actor_id="llm:s1", portfolio_id="p")
     assert ledger.peek(actor_id="llm:s1", portfolio_id="p") == Decimal("0")
     assert ledger.peek(actor_id="llm:s2", portfolio_id="p") == Decimal("1")
+
+
+def _alice_and_bob() -> SessionAggregateLedger:
+    ledger = SessionAggregateLedger(store=InMemoryLedgerStore(), window_seconds=60)
+    for actor_id, portfolio_id in (("alice", "p1"), ("bob", "p2")):
+        ledger.contribute_and_check(
+            actor_id=actor_id,
+            portfolio_id=portfolio_id,
+            notional_usd=Decimal("900000"),
+            threshold_usd=Decimal("1000000"),
+        )
+    return ledger
+
+
+def test_reset_with_only_actor_raises_and_keeps_other_totals() -> None:
+    ledger = _alice_and_bob()
+    with pytest.raises(ValueError, match="both actor_id and portfolio_id"):
+        ledger.reset(actor_id="alice")
+    assert ledger.peek(actor_id="alice", portfolio_id="p1") == Decimal("900000")
+    assert ledger.peek(actor_id="bob", portfolio_id="p2") == Decimal("900000")
+
+
+def test_reset_with_only_portfolio_raises_and_keeps_other_totals() -> None:
+    ledger = _alice_and_bob()
+    with pytest.raises(ValueError, match="both actor_id and portfolio_id"):
+        ledger.reset(portfolio_id="p1")
+    assert ledger.peek(actor_id="alice", portfolio_id="p1") == Decimal("900000")
+    assert ledger.peek(actor_id="bob", portfolio_id="p2") == Decimal("900000")
+
+
+def test_reset_with_actor_and_portfolio_clears_only_that_pair() -> None:
+    ledger = _alice_and_bob()
+    ledger.reset(actor_id="alice", portfolio_id="p1")
+    assert ledger.peek(actor_id="alice", portfolio_id="p1") == Decimal("0")
+    assert ledger.peek(actor_id="bob", portfolio_id="p2") == Decimal("900000")
+
+
+def test_reset_without_arguments_clears_everyone() -> None:
+    ledger = _alice_and_bob()
+    ledger.reset()
+    assert ledger.peek(actor_id="alice", portfolio_id="p1") == Decimal("0")
+    assert ledger.peek(actor_id="bob", portfolio_id="p2") == Decimal("0")

@@ -126,7 +126,17 @@ class SessionAggregateLedger:
         )
 
     def reset(self, *, actor_id: str | None = None, portfolio_id: str | None = None) -> None:
-        if actor_id and portfolio_id:
+        """Clear one actor/portfolio pair, or the whole ledger when neither is given.
+
+        Raises ``ValueError`` when only one of ``actor_id`` and ``portfolio_id`` is
+        given, rather than clearing every other actor's running total.
+        """
+        if (actor_id is None) != (portfolio_id is None):
+            raise ValueError(
+                "reset() needs both actor_id and portfolio_id to clear one pair, "
+                "or neither to clear the whole ledger"
+            )
+        if actor_id is not None and portfolio_id is not None:
             self.store.clear(LedgerKey(actor_id=actor_id, portfolio_id=portfolio_id))
         else:
             self.store.clear()

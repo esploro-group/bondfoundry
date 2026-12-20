@@ -46,6 +46,9 @@ Notable changes to BondFoundry. The format follows
   explicitly mark unwired roles (`credit_risk_analyst.md`, `mnpi_compliance_reviewer.md`,
   `treasury_ops.md`), and add a drift test against the MCP server tool/resource registries
   ([#115](https://github.com/esploro-group/bondfoundry/issues/115)).
+- `SessionAggregateLedger.reset()` raises `ValueError` instead of clearing every actor's
+  ledger when given only an actor or only a portfolio
+  ([#137](https://github.com/esploro-group/bondfoundry/issues/137)).
 
 ### Security
 
