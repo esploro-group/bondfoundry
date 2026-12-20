@@ -30,7 +30,11 @@ for ext in csv xlsx parquet; do
 done
 uv run python -c "import pandas as pd,sys; d=sys.argv[1]; [print(e, pd.read_parquet(d+'/risk.parquet').shape if e=='parquet' else pd.read_excel(d+'/risk.xlsx').shape if e=='xlsx' else pd.read_csv(d+'/risk.csv').shape) for e in ('csv','xlsx','parquet')]" "$out"
 
-step "OpenAI Agents SDK (MCPServerStdio)"
+step "DV01 hedge example"
+uv run python examples/desk/hedge_dv01.py | tee "$out/hedge_dv01.txt" \
+  | grep -Eq "Net parallel DV01: -?0\.[0-9]{2} USD/bp"
+  
+  step "OpenAI Agents SDK (MCPServerStdio)"
 uv run --with openai-agents python examples/integrations/openai_agents/desk_agent.py --smoke
 
 step "LangChain (langchain-mcp-adapters)"
