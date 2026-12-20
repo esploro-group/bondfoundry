@@ -122,6 +122,17 @@ jobs:
         run: uv python install 3.12
       - name: Sync workspace
         run: uv sync --all-extras --all-packages
+      - name: Build all package wheels
+        run: uv build --all-packages --out-dir dist
+      - name: Install engine wheel in a clean virtualenv
+        run: |
+          rm -rf /tmp/bf-wheel
+          uv venv -p 3.12 /tmp/bf-wheel
+          VIRTUAL_ENV=/tmp/bf-wheel uv pip install --find-links dist bondfoundry-engine
+      - name: Smoke-test installed engine commands
+        run: |
+          /tmp/bf-wheel/bin/bondfoundry-desk --help
+          /tmp/bf-wheel/bin/bondfoundry-mcp --version
       - name: Run integration smokes
         run: bash scripts/smoke/integrations.sh
 
