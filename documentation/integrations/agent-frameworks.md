@@ -51,6 +51,10 @@ frequency, day_count, currency, face_value, notional`. Curves are either
 
 ![bondfoundry-desk price with a parallel shift ladder](../assets/screenshots/cli-price-risk.png)
 
+## DV01 hedge example
+
+[`examples/desk/hedge_dv01.py`](https://github.com/esploro-group/bondfoundry/blob/main/examples/desk/hedge_dv01.py) sizes a DV01-neutral hedge for a bond position and prints the key-rate DV01 left over after the hedge.
+
 ## Policy gate from the command line
 
 ```sh
