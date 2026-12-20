@@ -33,8 +33,8 @@ uv run python -c "import pandas as pd,sys; d=sys.argv[1]; [print(e, pd.read_parq
 step "DV01 hedge example"
 uv run python examples/desk/hedge_dv01.py | tee "$out/hedge_dv01.txt" \
   | grep -Eq "Net parallel DV01: -?0\.[0-9]{2} USD/bp"
-  
-  step "OpenAI Agents SDK (MCPServerStdio)"
+
+step "OpenAI Agents SDK (MCPServerStdio)"
 uv run --with openai-agents python examples/integrations/openai_agents/desk_agent.py --smoke
 
 step "LangChain (langchain-mcp-adapters)"
