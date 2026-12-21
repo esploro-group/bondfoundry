@@ -22,9 +22,14 @@ CREATE TABLE audit_events (
   rule_source     TEXT,
   rationale       TEXT,
   correlation_id  TEXT,
-  approval_id     TEXT
+  approval_id     TEXT,
+  policy_sha256   TEXT
 );
 ```
+
+## Policy hash verification
+
+`policy_sha256` stores the nullable 64-character hex SHA-256 digest of the policy YAML bytes active when the event was recorded. Canonical audit-row hashing (`canonical_row_json`) includes `policy_sha256` only when it is non-null, so rows written before migration `014_audit_policy_sha256` continue to verify unchanged.
 
 ## Event types
 

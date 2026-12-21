@@ -7,6 +7,11 @@ Notable changes to BondFoundry. The format follows
 
 ### Added
 
+- `PolicyConfig.policy_sha256` computes the SHA-256 hex digest of the loaded policy YAML bytes
+  and exposes it in `check_policy`, governed gate outcomes/envelopes, and nullable
+  `audit_events.policy_sha256` (migration `014_audit_policy_sha256`). Canonical audit-chain
+  hashing includes `policy_sha256` only when non-`None` so legacy rows stay verifiable
+  ([#147](https://github.com/esploro-group/bondfoundry/issues/147)).
 - `bootstrap_curve` on both MCP servers returns continuous zeros, discount factors and
   interval forwards from supplied par yields. Desk pricing, risk, scenarios and interpolation
   accept `par_curve` instead of zero nodes ([#26](https://github.com/esploro-group/bondfoundry/issues/26)).

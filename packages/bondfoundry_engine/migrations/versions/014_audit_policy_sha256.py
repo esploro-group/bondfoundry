@@ -1,21 +1,21 @@
 """Add policy_sha256 column to audit_events.
 
-Revision ID: 009
-Revises: 008
+Revision ID: 014_audit_policy_sha256
+Revises: 013_policy_ledger
 Create Date: 2026-12-21
 """
 
 from __future__ import annotations
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "009"
-down_revision: Union[str, None] = "008"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+revision: str = "014_audit_policy_sha256"
+down_revision: str | None = "013_policy_ledger"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
