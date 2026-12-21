@@ -17,6 +17,7 @@ This page covers the governed server (`bondfoundry-mcp --mode governed`). The st
 | `run_scenario` | `isin, as_of, portfolio_id, shift_type, magnitude_bp, position_size?` | P&L impact |
 | `run_shift_ladder` | `isin, as_of, portfolio_id, shifts_bp?, position_size?` | ladder results |
 | `batch_price` | `isins[], as_of, portfolio_id` | per-ISIN result + errors |
+| [`bootstrap_curve`](../concepts/discount-curves.md#desk-and-mcp-inputs) | `par_curve, valuation_date, currency?, source?, portfolio_id?` | continuous zeros, discounts and interval forwards; does not store a curve |
 | `interpolate_curve` | `currency, tenor` | rate |
 | `list_instruments`, `get_instrument` | paginate / fetch by isin | bond rows |
 | `list_positions`, `list_trades` | `portfolio_id` (+ filters) | scoped reads |

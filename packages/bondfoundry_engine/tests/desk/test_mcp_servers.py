@@ -26,6 +26,7 @@ DESK_TOOLS = {
     "bond_cashflows",
     "run_scenario",
     "run_shift_ladder",
+    "bootstrap_curve",
     "interpolate_curve",
     "check_policy",
     "list_governed_tools",
@@ -54,6 +55,32 @@ async def test_desk_lists_read_only_tools_with_schemas(desk) -> None:
     price = next(t for t in tools if t.name == "price_bond")
     bond_schema = json.dumps(price.inputSchema)
     assert "coupon_pct" in bond_schema and "flat_yield_pct" in bond_schema
+
+
+async def test_desk_bootstrap_and_price_from_par(desk) -> None:
+    market = {
+        "valuation_date": "2025-01-15",
+        "par_curve": {"quotes": [{"months": 6, "rate_pct": 4}]},
+    }
+    bond = {"coupon_pct": 4, "maturity_date": "2027-01-15"}
+    async with create_connected_server_and_client_session(desk) as client:
+        report = await client.call_tool("bootstrap_curve", market)
+        assert not report.isError and report.structuredContent
+        (pillar,) = report.structuredContent["pillars"]
+        interp = await client.call_tool(
+            "interpolate_curve", {**market, "tenor_years": pillar["tenor_years"]}
+        )
+        assert not interp.isError and interp.structuredContent
+        assert Decimal(interp.structuredContent["discount_factor"]) == Decimal("0.980392")
+        for name in ("bond_risk", "run_scenario", "run_shift_ladder"):
+            reply = await client.call_tool(name, {**market, "bond": bond})
+            assert not reply.isError, (name, reply.content)
+        priced = await client.call_tool("price_bond", {**market, "bond": bond})
+        mixed = await client.call_tool("price_bond", {**market, "bond": bond, "flat_yield_pct": 4})
+    assert abs(Decimal(pillar["discount_factor"]) * Decimal("1.02") - 1) < Decimal("1e-10")
+    assert not priced.isError and priced.structuredContent
+    assert "log_linear_discount" in priced.structuredContent["model"]
+    assert mixed.isError
 
 
 async def test_desk_price_bond_structured_result(desk) -> None:
@@ -349,3 +376,67 @@ def test_cli_rejects_unknown_mode() -> None:
 
     with pytest.raises(SystemExit):
         run(["--mode", "nope"])
+
+
+async def test_governed_bootstrap_gate_and_audit(monkeypatch) -> None:
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, MagicMock, Mock
+
+    from bondfoundry.mcp_server import gate, tools
+    from bondfoundry_policy import PolicyConfig
+    from mcp.server.fastmcp import FastMCP
+
+    args = {
+        "valuation_date": "2024-01-15",
+        "source": "example",
+        "par_curve": {"quotes": [{"months": 24, "rate_pct": "5"}, {"months": 12, "rate_pct": "3"}]},
+    }
+    async with create_connected_server_and_client_session(build_desk_app()._mcp_server) as client:
+        expected = await client.call_tool("bootstrap_curve", args)
+        assert not expected.isError
+
+    session = AsyncMock()
+    factory = MagicMock()
+    factory.return_value.__aenter__.return_value = session
+    monkeypatch.setattr(tools, "_session_factory", lambda: factory)
+    enforce = AsyncMock()
+    monkeypatch.setattr(tools, "enforce", enforce)
+    audit = AsyncMock()
+    monkeypatch.setattr(gate, "_add_chained", audit)
+    compute = Mock(wraps=tools.analytics.bootstrap_curve)
+    monkeypatch.setattr(tools.analytics, "bootstrap_curve", compute)
+    app = FastMCP("test")
+    tools.register_tools(app, Mock(spec=PolicyConfig))
+    request = {**args, "portfolio_id": "demo"}
+    async with create_connected_server_and_client_session(app._mcp_server) as client:
+        enforce.side_effect = gate.PolicyViolation({"policy_violation": {"reason": "denied"}})
+        denied = await client.call_tool("bootstrap_curve", request)
+        assert denied.isError and "denied" in str(denied.content)
+        enforce.side_effect = None
+        envelope = {"requires_human_approval": True}
+        enforce.return_value = SimpleNamespace(envelope=envelope)
+        pending = await client.call_tool("bootstrap_curve", request)
+        assert pending.structuredContent == envelope
+        compute.assert_not_called()
+        audit.assert_not_awaited()
+
+        actor = SimpleNamespace(id="test", kind=SimpleNamespace(value="HUMAN"))
+        enforce.return_value = SimpleNamespace(envelope=None, actor=actor, tenant_id="tenant")
+        allowed = await client.call_tool("bootstrap_curve", request)
+        assert not allowed.isError, allowed.content
+        assert allowed.structuredContent == expected.structuredContent
+        assert enforce.await_count == 3
+        params = enforce.await_args.kwargs
+        assert params["tool"] == "bootstrap_curve" and params["portfolio_id"] == "demo"
+        assert params["request_payload"]["par_curve"]["quotes"] == args["par_curve"]["quotes"]
+        audit.assert_awaited_once()
+        event = audit.await_args.args[1]
+        assert event.event_type == gate.AuditEventType.TOOL_ALLOW
+        assert event.tool == "bootstrap_curve" and event.result == allowed.structuredContent
+        session.commit.assert_awaited()
+
+        compute.side_effect = ValueError("no solution")
+        failed = await client.call_tool("bootstrap_curve", request)
+        assert failed.isError and "no solution" in str(failed.content)
+        assert audit.await_args.args[1].event_type == gate.AuditEventType.TOOL_FAIL
+        session.rollback.assert_awaited_once()

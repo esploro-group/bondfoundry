@@ -51,6 +51,11 @@ GOVERNED_TOOL_DOCS: dict[str, tuple[str, str]] = {
         "Price several book instruments against one curve fetch; per-ISIN errors are returned "
         "inline rather than failing the batch.",
     ),
+    "bootstrap_curve": (
+        "Bootstrap a discount curve",
+        "Compute continuous zeros, interval forwards and discount factors from supplied "
+        "semiannual par yields at month tenors. Rates are in percent. No stored curve changes.",
+    ),
     "interpolate_curve": (
         "Interpolate stored curve",
         "Interpolated rate at a tenor such as `2Y` or `10Y` from the latest stored curve.",

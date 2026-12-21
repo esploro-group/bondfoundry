@@ -52,6 +52,7 @@ BONDFOUNDRY_TOOL_NAMES = [
         "run_scenario",
         "run_shift_ladder",
         "batch_price",
+        "bootstrap_curve",
         "interpolate_curve",
         "list_instruments",
         "get_instrument",

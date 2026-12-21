@@ -24,6 +24,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
 
 from ..database import database
+from ..desk import analytics
+from ..desk.analytics import ParCurve
 from ..domain.entities import ScenarioShift, YieldCurve
 from ..engines import BondPricingEngine, BondRiskEngine, CashflowEngine
 from ..models import (
@@ -38,7 +40,7 @@ from ..repositories import (
     CurveRepository,
     InstrumentRepository,
 )
-from .gate import enforce, record_tool_allow
+from .gate import ToolAuditScope, enforce, record_tool_allow
 from .tool_docs import tool_meta
 
 logger = logging.getLogger("bondfoundry.mcp_server.tools")
@@ -72,7 +74,7 @@ def _decimalize(d: Decimal | None) -> str | None:
 
 
 def register_tools(mcp: FastMCP, config: PolicyConfig) -> None:
-    """Register all 15 BondFoundry tools with the FastMCP app."""
+    """Register the governed BondFoundry tools with the FastMCP app."""
 
     Session = _session_factory()
 
@@ -325,6 +327,42 @@ def register_tools(mcp: FastMCP, config: PolicyConfig) -> None:
                 notional_usd=None,
                 result={"summary": payload["successful"]},
             )
+            await session.commit()
+            return payload
+
+    @mcp.tool(name="bootstrap_curve", **tool_meta("bootstrap_curve"))
+    async def bootstrap_curve(
+        par_curve: ParCurve,
+        valuation_date: date,
+        currency: str = "USD",
+        source: str = "manual",
+        portfolio_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Bootstrap supplied par quotes without replacing the stored curve."""
+        async with Session() as session:
+            outcome = await enforce(
+                session,
+                tool="bootstrap_curve",
+                config=config,
+                portfolio_id=portfolio_id,
+                request_payload={
+                    "currency": currency,
+                    "source": source,
+                    "valuation_date": valuation_date.isoformat(),
+                    "par_curve": par_curve.model_dump(mode="json"),
+                },
+            )
+            if outcome.envelope is not None:
+                return outcome.envelope
+            async with ToolAuditScope(
+                session,
+                outcome=outcome,
+                tool="bootstrap_curve",
+                portfolio_id=portfolio_id,
+                notional_usd=None,
+            ) as scope:
+                payload = analytics.bootstrap_curve(par_curve, valuation_date, currency, source)
+                scope.set_result(payload)
             await session.commit()
             return payload
 

@@ -5,8 +5,8 @@ with two modes:
 
 | Mode | What it is | Needs |
 |---|---|---|
-| `desk` | 15 read-only tools: bond pricing, yield, spreads, single-bond and batch risk (DV01, duration, convexity, key-rate DV01), cashflows, curve scenarios, policy-gate dry runs, FINOS AIGF lookups, audit-chain verification, FIX 4.4 order validation. 4 resources, 3 prompts. Stateless. | Nothing but Python. No database, no API keys. |
-| `governed` | 19 tools over a Postgres book of record (instruments, positions, trades, curves, reports). Every call passes the policy gate (tiers T0 to T3, materiality, rationale, human approval) and writes a hash-chained, append-only audit row. | Postgres and the BondFoundry stack (`docker compose up`). |
+| `desk` | 16 read-only tools: bond pricing, yield, spreads, single-bond and batch risk (DV01, duration, convexity, key-rate DV01), cashflows, curve scenarios, policy-gate dry runs, FINOS AIGF lookups, audit-chain verification, FIX 4.4 order validation. 4 resources, 3 prompts. Stateless. | Nothing but Python. No database, no API keys. |
+| `governed` | 20 tools over a Postgres book of record (instruments, positions, trades, curves, reports). Every call passes the policy gate (tiers T0 to T3, materiality, rationale, human approval) and writes a hash-chained, append-only audit row. | Postgres and the BondFoundry stack (`docker compose up`). |
 
 Both speak **stdio** and **streamable HTTP** (`/mcp`, with `/healthz`). Desktop and IDE
 clients should use `desk` over stdio. Every snippet below was run against this
@@ -44,6 +44,7 @@ for a bond quant analyst, a credit risk analyst and an MNPI compliance reviewer:
 | `bond_cashflows` | Remaining coupon and principal cashflows after settlement. |
 | `run_scenario` | P&L under a parallel, twist or butterfly curve shock, plus the shocked curve. |
 | `run_shift_ladder` | P&L across a fan of parallel shifts (default ±10/25/50/100bp). |
+| `bootstrap_curve` | Convert par yields in percent at month tenors to continuous zeros, discount factors and interval forwards. |
 | `interpolate_curve` | Interpolated rate at a tenor on a supplied curve. |
 | `check_policy` | Dry run of the policy gate: Allow / RequireHumanApproval / RequireDualHumanApproval / Deny, with the rule text and AIGF ids. |
 | `list_governed_tools` | The governed tools with their tier and mapped AIGF controls and risks. |
@@ -56,7 +57,7 @@ Resources: `bondfoundry://desk/policy`, `bondfoundry://desk/tools`,
 `bondfoundry://desk/aigf-mapping`, `bondfoundry://desk/model`.
 Prompts: `price_and_risk`, `pre_trade_check`, `explain_control`.
 
-The analytics are a plain DCF model (linear-interpolated curve, annual compounding,
+For zero nodes and flat yields, the analytics use a plain DCF model (linear-interpolated curve, annual compounding,
 day-count year fractions, per-currency settlement lag and holiday calendar), described in full by the
 `bondfoundry://desk/model` resource. They are for analysis and testing, not a
 substitute for a validated pricing library.

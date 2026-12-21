@@ -12,7 +12,7 @@ and CI validates it against the registry schema on every pull request.
 What the entry describes:
 
 - Name: `io.github.esploro-group/bondfoundry`
-- Server: the stateless **desk** server (`bondfoundry-mcp --mode desk`): 15 read-only
+- Server: the stateless **desk** server (`bondfoundry-mcp --mode desk`): 16 read-only
   tools, 4 resources and 3 prompts. No database and no API keys.
 - Package: the OCI image `ghcr.io/esploro-group/bondfoundry-mcp`, over stdio.
 
@@ -21,7 +21,7 @@ Publishing needs that image to be public first
 from a clone or build the image locally; see
 [MCP clients](../integrations/mcp-clients.md).
 
-The **governed** server (`--mode governed`, 19 tools over Postgres) is not part of the
+The **governed** server (`--mode governed`, 20 tools over Postgres) is not part of the
 registry entry. It takes the caller's identity from `X-Actor-Id` and `X-Tenant-Id`
 headers without authenticating them
 ([#1](https://github.com/esploro-group/bondfoundry/issues/1)), so it must sit behind the

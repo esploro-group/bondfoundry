@@ -84,3 +84,27 @@ pillar precision and adds compounding, interpolation and day count to stored
 curves. Existing rows keep their historical interpretation; explicitly
 re-ingest old ECB dates to replace legacy `PAR` data with `SPOT` data.
 Downgrading drops convention metadata and rounds fitted points.
+
+## Desk and MCP inputs
+
+Call `bootstrap_curve` with the same arguments on either server:
+
+```json
+{
+  "valuation_date": "2024-12-16",
+  "currency": "USD",
+  "par_curve": {"quotes": [{"months": 6, "rate_pct": "4"}, {"months": 24, "rate_pct": "5"}]}
+}
+```
+
+The first payment is 102 per 100 face, so its discount factor is 100/102.
+`pillars` are sorted by maturity. Each `forward_rate_pct` is the continuously compounded
+average rate from `forward_start_years` to `tenor_years`, starting at time zero for the
+first pillar. Like `zero_rate_pct`, it is in percent. The governed tool is T0: the gate
+and audit still apply, but it does not install a new curve in the book.
+
+On the desk server pass the same `par_curve` and `valuation_date` to `price_bond`,
+`bond_risk`, `run_scenario`, `run_shift_ladder` or `interpolate_curve`. Omit `curve`
+and `flat_yield_pct`. Shocks apply to the resulting zero nodes, not to par quotes.
+Do not pass the returned continuous zeros back as annual zero nodes. The optional
+`price_bond` QuantLib cross-check does not support par inputs.

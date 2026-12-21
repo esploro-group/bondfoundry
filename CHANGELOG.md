@@ -7,6 +7,9 @@ Notable changes to BondFoundry. The format follows
 
 ### Added
 
+- `bootstrap_curve` on both MCP servers returns continuous zeros, discount factors and
+  interval forwards from supplied par yields. Desk pricing, risk, scenarios and interpolation
+  accept `par_curve` instead of zero nodes ([#26](https://github.com/esploro-group/bondfoundry/issues/26)).
 - Desk MCP server (`bondfoundry-mcp --mode desk`): add read-only `batch_risk` tool (capped at
   500 positions per call, returning per-row analytics/errors and currency totals) backed by a
   shared `batch_risk` / `batch_risk_rows` helper in `bondfoundry.desk.analytics`

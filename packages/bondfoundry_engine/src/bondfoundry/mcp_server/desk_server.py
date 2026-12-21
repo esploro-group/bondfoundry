@@ -32,7 +32,7 @@ from pydantic import Field
 
 from .. import __version__
 from ..desk import analytics, fix, governance
-from ..desk.analytics import MAX_BATCH_POSITIONS, BondTerms, CurveNode, MarketInput
+from ..desk.analytics import MAX_BATCH_POSITIONS, BondTerms, CurveNode, MarketInput, ParCurve
 
 SERVER_NAME = "bondfoundry-desk"
 
@@ -40,7 +40,8 @@ SERVER_INSTRUCTIONS = """\
 BondFoundry desk tools for buy-side fixed income. All tools are read-only and stateless.
 
 Analytics: pass bond terms (coupon_pct in percent, maturity_date, frequency, day_count) and
-either `curve` nodes (tenor_years + rate_pct) or `flat_yield_pct`. Prices are per 100 face;
+`curve` nodes (tenor_years + rate_pct) or `flat_yield_pct`. For pricing, risk and scenarios,
+`par_curve` (quotes of months + rate_pct) is a third alternative. Prices are per 100 face;
 DV01 and scenario P&L are in bond currency on the `notional` you pass (face amount).
 Always state the valuation date and that numbers come from the BondFoundry model; they are
 analytics, not trading advice or a firm quote.
@@ -63,7 +64,7 @@ CurveArg = Annotated[
         description=(
             "Curve nodes as [{tenor_years, rate_pct}], e.g. "
             '[{"tenor_years":2,"rate_pct":3.9},{"tenor_years":10,"rate_pct":4.45}]. '
-            "Provide this OR flat_yield_pct."
+            "Use only one market input."
         )
     ),
 ]
@@ -72,8 +73,10 @@ FlatYieldArg = Annotated[
 ]
 
 
-def _market(curve: list[CurveNode] | None, flat_yield_pct: Decimal | None) -> MarketInput:
-    return MarketInput(curve=curve, flat_yield_pct=flat_yield_pct)
+def _market(
+    curve: list[CurveNode] | None, flat_yield_pct: Decimal | None, par_curve: ParCurve | None = None
+) -> MarketInput:
+    return MarketInput(curve=curve, flat_yield_pct=flat_yield_pct, par_curve=par_curve)
 
 
 def build_desk_app(
@@ -101,13 +104,30 @@ def build_desk_app(
     # ------------------------------------------------------------------
 
     @mcp.tool(
+        name="bootstrap_curve",
+        title="Bootstrap a discount curve",
+        annotations=READ_ONLY,
+        description=(
+            "Compute continuous zeros, discount factors and interval forwards from "
+            "semiannual par yields at month tenors. Rates are in percent."
+        ),
+    )
+    def bootstrap_curve(
+        par_curve: ParCurve,
+        valuation_date: ValuationDate,
+        currency: str = "USD",
+        source: str = "manual",
+    ) -> dict[str, Any]:
+        return analytics.bootstrap_curve(par_curve, valuation_date, currency, source)
+
+    @mcp.tool(
         name="price_bond",
         title="Price a bond",
         annotations=READ_ONLY,
         description=(
             "Clean price, dirty price, accrued interest (all per 100 face) and yield to "
             "maturity for a fixed-rate or zero-coupon bullet bond, discounted off a curve or "
-            "a flat yield. Set quantlib_cross_check=true to also reprice with QuantLib."
+            "a flat yield. QuantLib cross-checks support only zero curves or flat yields."
         ),
     )
     def price_bond(
@@ -115,6 +135,7 @@ def build_desk_app(
         valuation_date: ValuationDate,
         curve: CurveArg = None,
         flat_yield_pct: FlatYieldArg = None,
+        par_curve: ParCurve | None = None,
         settlement_date: Annotated[
             date | None,
             Field(description="Override settlement (default: the currency's regular settlement)."),
@@ -125,7 +146,7 @@ def build_desk_app(
     ) -> dict[str, Any]:
         return analytics.price(
             bond,
-            _market(curve, flat_yield_pct),
+            _market(curve, flat_yield_pct, par_curve),
             valuation_date,
             settlement_date=settlement_date,
             quantlib_cross_check=quantlib_cross_check,
@@ -205,6 +226,7 @@ def build_desk_app(
         valuation_date: ValuationDate,
         curve: CurveArg = None,
         flat_yield_pct: FlatYieldArg = None,
+        par_curve: ParCurve | None = None,
         notional: Notional = Decimal("1000000"),
         include_key_rate_durations: Annotated[
             bool, Field(description="Bucket DV01 by curve node (slower).")
@@ -212,7 +234,7 @@ def build_desk_app(
     ) -> dict[str, Any]:
         return analytics.risk(
             bond,
-            _market(curve, flat_yield_pct),
+            _market(curve, flat_yield_pct, par_curve),
             valuation_date,
             notional=notional,
             include_key_rate_durations=include_key_rate_durations,
@@ -302,6 +324,7 @@ def build_desk_app(
         valuation_date: ValuationDate,
         curve: CurveArg = None,
         flat_yield_pct: FlatYieldArg = None,
+        par_curve: ParCurve | None = None,
         shift_type: Annotated[
             Literal["parallel", "twist", "butterfly"], Field(description="Shape of the shock.")
         ] = "parallel",
@@ -311,7 +334,12 @@ def build_desk_app(
         notional: Notional = Decimal("1000000"),
     ) -> dict[str, Any]:
         return analytics.scenario(
-            bond, _market(curve, flat_yield_pct), valuation_date, shift_type, shift_bp, notional
+            bond,
+            _market(curve, flat_yield_pct, par_curve),
+            valuation_date,
+            shift_type,
+            shift_bp,
+            notional,
         )
 
     @mcp.tool(
@@ -325,27 +353,29 @@ def build_desk_app(
         valuation_date: ValuationDate,
         curve: CurveArg = None,
         flat_yield_pct: FlatYieldArg = None,
+        par_curve: ParCurve | None = None,
         shifts_bp: Annotated[
             list[int] | None, Field(description="Custom shifts in bp, e.g. [-200, -100, 100, 200].")
         ] = None,
         notional: Notional = Decimal("1000000"),
     ) -> dict[str, Any]:
         return analytics.shift_ladder(
-            bond, _market(curve, flat_yield_pct), valuation_date, shifts_bp, notional
+            bond, _market(curve, flat_yield_pct, par_curve), valuation_date, shifts_bp, notional
         )
 
     @mcp.tool(
         name="interpolate_curve",
         title="Interpolate a curve",
         annotations=READ_ONLY,
-        description="Linearly interpolated rate (percent) and discount factor at a tenor.",
+        description="Rate (percent) and discount factor at a tenor on a zero or par curve.",
     )
     def interpolate_curve(
-        curve: Annotated[list[CurveNode], Field(min_length=1, description="Curve nodes.")],
         tenor_years: Annotated[Decimal, Field(gt=0, description="Tenor in years, e.g. 7.5.")],
         valuation_date: ValuationDate,
+        curve: CurveArg = None,
+        par_curve: ParCurve | None = None,
     ) -> dict[str, Any]:
-        return analytics.interpolate(MarketInput(curve=curve), tenor_years, valuation_date)
+        return analytics.interpolate(_market(curve, None, par_curve), tenor_years, valuation_date)
 
     # ------------------------------------------------------------------
     # Governance

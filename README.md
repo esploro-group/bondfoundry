@@ -125,7 +125,7 @@ real denials: a trade above the rationale threshold sent without a rationale, an
 | **Audit log** | `audit_events` is append-only (Postgres triggers reject `UPDATE` and `DELETE`) and each tenant's rows form a SHA-256 hash chain, so an edit made directly in the database shows up on verification. | [`audit/chain.py`](packages/bondfoundry_engine/src/bondfoundry/audit/chain.py) |
 | **Approvals** | Above-threshold actions return an HMAC-signed approval envelope that the agent cannot forge. T3 actions need two different humans. | [`envelope.py`](packages/bondfoundry_policy/src/bondfoundry_policy/envelope.py) |
 | **Fixed-income analytics** | Clean and dirty price, YTM, accrued, DV01, modified duration, convexity, key-rate DV01, parallel / twist / butterfly scenarios, cashflow schedules, five day-count conventions. Decimal arithmetic. Optional QuantLib cross-check. | [`engines/`](packages/bondfoundry_engine/src/bondfoundry/engines/), [`desk/`](packages/bondfoundry_engine/src/bondfoundry/desk/) |
-| **MCP servers** | `desk`: 14 stateless, read-only tools, 4 resources, 3 prompts. `governed`: 19 tools over the Postgres book, every call gated and audited. stdio and streamable HTTP. | [`mcp_server/`](packages/bondfoundry_engine/src/bondfoundry/mcp_server/), [mcp/README.md](mcp/README.md) |
+| **MCP servers** | `desk`: 16 stateless, read-only tools, 4 resources, 3 prompts. `governed`: 20 tools over the Postgres book, every call gated and audited. stdio and streamable HTTP. | [`mcp_server/`](packages/bondfoundry_engine/src/bondfoundry/mcp_server/), [mcp/README.md](mcp/README.md) |
 | **Agent and workspace** | A Claude-backed analyst service that reaches the engine only over MCP, and a Vue workspace with chat, positions, the audit feed and an approvals queue. | [`bondfoundry_agent`](packages/bondfoundry_agent/), [`web/`](web/) |
 | **FIX 4.4** | An acceptor that validates NewOrderSingle messages, and a desk tool that validates and builds them offline. | [`bondfoundry_fix`](packages/bondfoundry_fix/) |
 | **Evaluation** | Accuracy, policy, robustness and latency batteries run against a live agent, with a report that maps passing cases to AIGF risks. | [`bondfoundry_eval`](packages/bondfoundry_eval/) |
@@ -176,12 +176,12 @@ uv run bondfoundry-mcp --mode governed --port 8001                        # need
 | Desk tool | |
 |---|---|
 | `price_bond`, `yield_from_price`, `bond_spreads`, `bond_risk`, `bond_cashflows` | Price, yield, G/I/Z-spreads, DV01 / CS01 / duration / convexity / key-rate DV01, cashflows |
-| `run_scenario`, `run_shift_ladder`, `interpolate_curve` | Curve shocks and interpolation |
+| `bootstrap_curve`, `run_scenario`, `run_shift_ladder`, `interpolate_curve` | Par yields to zeros, discount factors and forwards; curve shocks and interpolation |
 | `check_policy`, `list_governed_tools` | Dry-run the policy gate; list the governed tools and their tiers |
 | `aigf_lookup`, `verify_audit_chain` | Look up an `AIR-*` id; verify an exported audit chain |
 | `validate_fix_order`, `build_fix_order` | FIX 4.4 NewOrderSingle checks |
 
-The governed server's 19 tools, by tier, are in
+The governed server's 20 tools, by tier, are in
 [`documentation/reference/mcp-tools.md`](documentation/reference/mcp-tools.md). Its HTTP
 transport takes the caller's identity from `X-Actor-Id` and `X-Tenant-Id` headers and does
 not authenticate them, so keep it on a private network behind the agent service or an

@@ -50,6 +50,10 @@ TOOL_FRAMEWORK_REF: dict[str, FrameworkRef] = {
         controls=[AIRMitigationId.DECISION_AUDIT.value],
         evidence_class=EvidenceClass.DECISION.value,
     ),
+    "bootstrap_curve": FrameworkRef(
+        controls=[AIRMitigationId.DECISION_AUDIT.value],
+        evidence_class=EvidenceClass.DECISION.value,
+    ),
     "interpolate_curve": FrameworkRef(
         controls=[AIRMitigationId.DECISION_AUDIT.value],
         evidence_class=EvidenceClass.DECISION.value,

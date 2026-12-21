@@ -18,7 +18,7 @@ policy gate before any trade.
 | Cursor | Desk MCP server | [`.cursor/mcp.json`](#cursor) |
 | Gemini CLI | Desk MCP server | [`gemini mcp add`](#gemini-cli) |
 
-The MCP server is `bondfoundry-mcp --mode desk` over stdio: 15 read-only, stateless tools
+The MCP server is `bondfoundry-mcp --mode desk` over stdio: 16 read-only, stateless tools
 (pricing, yield, spreads, DV01, CS01, key-rate DV01, batch book risk, scenarios, policy-gate dry
 runs, FINOS AIGF lookups, audit-chain checks, FIX validation), 4 resources and 3 prompts. It needs no
 database or API key and books, stores or sends nothing. The tools are listed in

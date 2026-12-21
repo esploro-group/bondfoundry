@@ -32,6 +32,7 @@ TOOL_TIER: dict[str, Tier] = {
     "run_scenario": Tier.T0,
     "run_shift_ladder": Tier.T0,
     "batch_price": Tier.T0,
+    "bootstrap_curve": Tier.T0,
     "interpolate_curve": Tier.T0,
     "list_instruments": Tier.T0,
     "get_instrument": Tier.T0,

@@ -6,7 +6,7 @@ description: What does an MCP server for fixed-income look like — tools + reso
 
 BondFoundry's `bondfoundry-engine` MCP server is one reference. The contract:
 
-- **19 tools across T0/T1/T2/T3** — read/compute, reversible writes, above-materiality writes (HITL), destructive (dual-HITL).
+- **20 tools across T0/T1/T2/T3** — read/compute, reversible writes, above-materiality writes (HITL), destructive (dual-HITL).
 - **10 resources** under `bondfoundry://`: status, policy, instruments, portfolios, positions, latest curves, trades, reports, audit feed, actors.
 - **Two transport-bound headers**: `X-Actor-Id` + `X-Tenant-Id`. Identity never comes from tool arguments, so the LLM cannot name a different actor. The server does not authenticate these headers itself ([#1](https://github.com/esploro-group/bondfoundry/issues/1)); put it behind the agent service or an authenticating proxy.
 - **Streamable-http transport** at `/mcp`. Stateless HTTP; one session per `(url, actor, tenant)` from the agent's pool.

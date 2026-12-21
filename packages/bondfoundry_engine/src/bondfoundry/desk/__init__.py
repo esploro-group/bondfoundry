@@ -5,6 +5,15 @@ Backs the ``bondfoundry-mcp --mode desk`` MCP server and the
 """
 
 from . import analytics, fix, governance
-from .analytics import BondTerms, CurveNode, MarketInput
+from .analytics import BondTerms, CurveNode, MarketInput, ParCurve, ParNode
 
-__all__ = ["BondTerms", "CurveNode", "MarketInput", "analytics", "fix", "governance"]
+__all__ = [
+    "BondTerms",
+    "CurveNode",
+    "MarketInput",
+    "ParCurve",
+    "ParNode",
+    "analytics",
+    "fix",
+    "governance",
+]
