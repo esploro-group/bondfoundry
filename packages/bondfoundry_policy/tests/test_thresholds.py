@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from decimal import Decimal
 
+import pytest
 from bondfoundry_policy.thresholds import (
     InMemoryLedgerStore,
     LedgerKey,
@@ -121,3 +122,43 @@ def test_reset_clears_per_key() -> None:
     ledger.reset(actor_id="llm:s1", portfolio_id="p")
     assert ledger.peek(actor_id="llm:s1", portfolio_id="p") == Decimal("0")
     assert ledger.peek(actor_id="llm:s2", portfolio_id="p") == Decimal("1")
+
+
+def _ledger_with_two_actors() -> SessionAggregateLedger:
+    ledger = SessionAggregateLedger(store=InMemoryLedgerStore(), window_seconds=60)
+    for actor_id, portfolio_id in (("alice", "p1"), ("bob", "p2")):
+        ledger.contribute_and_check(
+            actor_id=actor_id,
+            portfolio_id=portfolio_id,
+            notional_usd=Decimal("900000"),
+            threshold_usd=Decimal("1000000"),
+        )
+    return ledger
+
+
+def test_reset_with_only_actor_id_raises_and_others_survive() -> None:
+    ledger = _ledger_with_two_actors()
+    with pytest.raises(ValueError):
+        ledger.reset(actor_id="alice")
+    assert ledger.peek(actor_id="bob", portfolio_id="p2") == Decimal("900000")
+
+
+def test_reset_with_only_portfolio_id_raises() -> None:
+    ledger = _ledger_with_two_actors()
+    with pytest.raises(ValueError):
+        ledger.reset(portfolio_id="p1")
+    assert ledger.peek(actor_id="alice", portfolio_id="p1") == Decimal("900000")
+
+
+def test_reset_with_actor_and_portfolio_clears_only_that_pair() -> None:
+    ledger = _ledger_with_two_actors()
+    ledger.reset(actor_id="alice", portfolio_id="p1")
+    assert ledger.peek(actor_id="alice", portfolio_id="p1") == Decimal("0")
+    assert ledger.peek(actor_id="bob", portfolio_id="p2") == Decimal("900000")
+
+
+def test_reset_with_no_args_clears_everyone() -> None:
+    ledger = _ledger_with_two_actors()
+    ledger.reset()
+    assert ledger.peek(actor_id="alice", portfolio_id="p1") == Decimal("0")
+    assert ledger.peek(actor_id="bob", portfolio_id="p2") == Decimal("0")

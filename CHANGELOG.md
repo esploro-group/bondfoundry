@@ -22,6 +22,8 @@ Notable changes to BondFoundry. The format follows
 
 ### Fixed
 
+- `SessionAggregateLedger.reset()` raises instead of clearing every actor's ledger when given
+  only an actor or only a portfolio (#137).
 - FIX acceptor (`bondfoundry_fix/order_router.py`): orders now reach the governed
   `create_trade` tool. The router posted plain JSON to `/tools/call`, which the engine
   does not serve, and treated an unrecognised 200 as accepted. It now speaks MCP
