@@ -7,6 +7,11 @@ Notable changes to BondFoundry. The format follows
 
 ### Added
 
+- Built-in pricing conventions documentation (`documentation/concepts/pricing-conventions.md`),
+  added to the Concepts navigation in `mkdocs.yml` and linked from
+  `documentation/for-engineers/quantlib-parity.md`, detailing settlement, curves, day-count
+  year fractions, accrued interest, annual YTM with worked semi-annual conversion, and
+  central-difference risk ([#42](https://github.com/esploro-group/bondfoundry/issues/42)).
 - `PolicyConfig.policy_sha256` computes the SHA-256 hex digest of the loaded policy YAML bytes
   and exposes it in `check_policy`, governed gate outcomes/envelopes, and nullable
   `audit_events.policy_sha256` (migration `014_audit_policy_sha256`). Canonical audit-chain
