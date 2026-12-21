@@ -18,6 +18,7 @@ BondFoundry registers 15 MCP tools, each carrying a tier and an AIGF
 - **T2 above-materiality.** Routed through a HITL queue when above
   the configured materiality threshold. A session-aggregate ledger
   closes the split-trade bypass — many small trades that sum above
-  threshold still trigger HITL.
+  threshold still trigger HITL. The engine keeps the ledger in Postgres,
+  so the total is shared by every replica and survives restarts.
 - **T3 destructive.** Manager-only. Dual-HITL with SoD. Rationale
   required. The LLM is denied outright at the gate.

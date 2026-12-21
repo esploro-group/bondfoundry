@@ -53,6 +53,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         "Starting BondFoundry engine REST API",
         extra={"environment": settings.environment, "version": app.version},
     )
+    # Pick the policy ledger store now so its choice (and any warning) is logged at start.
+    from .policy_ledger import default_ledger
+
+    default_ledger()
     yield
     logger.info("Shutting down BondFoundry engine REST API")
 

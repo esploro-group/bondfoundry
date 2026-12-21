@@ -191,6 +191,37 @@ def test_t2_split_trade_bypass_blocked_by_ledger() -> None:
     assert last_decision.clause.reason is PolicyReason.MATERIALITY_OVER_THRESHOLD
 
 
+def test_t2_human_split_order_needs_rationale_once_window_total_crosses() -> None:
+    """A human splitting $1.2M into $200K calls owes a rationale by the 6th call."""
+    from bondfoundry_policy.thresholds import InMemoryLedgerStore, SessionAggregateLedger
+
+    ledger = SessionAggregateLedger(store=InMemoryLedgerStore(), window_seconds=60)
+    config = cfg(materiality="1000000", rationale_threshold="250000")
+    decisions = [
+        evaluate(
+            op=op("create_trade", Tier.T2, notional="200000"),
+            actor=actor(kind="human", role="trader"),
+            rationale=None,
+            config=config,
+            ledger=ledger,
+        )
+        for _ in range(6)
+    ]
+    assert all(isinstance(d, Allow) for d in decisions[:5])
+    last = decisions[5]
+    assert isinstance(last, Deny)
+    assert last.clause.reason is PolicyReason.MISSING_RATIONALE
+
+    with_rationale = evaluate(
+        op=op("create_trade", Tier.T2, notional="200000"),
+        actor=actor(kind="human", role="trader"),
+        rationale="Rebalancing into the new benchmark",
+        config=config,
+        ledger=ledger,
+    )
+    assert isinstance(with_rationale, Allow)
+
+
 def test_t2_portfolio_override_lowers_materiality() -> None:
     config = cfg(portfolios={"demo:credit": {"materiality_usd": "250000"}})
     # $300K on the credit book — over its override — must HITL.

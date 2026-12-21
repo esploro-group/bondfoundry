@@ -3,16 +3,23 @@
 import csv
 import io
 import logging
-from typing import Any
+import uuid
+from decimal import Decimal
+from functools import lru_cache
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from bondfoundry_policy import PolicyConfig, load_policy_config
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...auth import ActorDep
+from ...auth import ActorDep, AuthenticatedActor
 from ...config import get_settings
+from ...mcp_server.gate import GateOutcome, PolicyViolation, ToolAuditScope, enforce_as
 from ...models import Portfolio
 from ...schemas import (
+    BulkTradeHeld,
     BulkTradeResponse,
     BulkTradeUpload,
     CSVTradeRow,
@@ -21,6 +28,7 @@ from ...schemas import (
     PaginationParams,
     TradeCreate,
     TradeFilter,
+    TradeHeldResponse,
     TradeResponse,
 )
 from ..dependencies import (
@@ -30,6 +38,15 @@ from ..dependencies import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+@lru_cache(maxsize=1)
+def get_policy_config() -> PolicyConfig:
+    """The policy file the MCP server also loads (``BONDFOUNDRY_POLICY_FILE``)."""
+    return load_policy_config(get_settings().policy_file)
+
+
+PolicyConfigDep = Annotated[PolicyConfig, Depends(get_policy_config)]
 
 router = APIRouter(
     prefix="/trades",
@@ -120,7 +137,15 @@ async def get_trade(
     response_model=TradeResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create trade",
-    description="Create a new trade and trigger position update",
+    description=(
+        "Run the trade through the policy gate, then book it and update the position. "
+        "A trade the gate holds for human approval returns 202 and is not booked; a "
+        "trade the gate denies returns 403 with the policy clause."
+    ),
+    responses={
+        202: {"model": TradeHeldResponse, "description": "Held for human approval"},
+        403: {"description": "Denied by the policy gate"},
+    },
 )
 async def create_trade(
     trade_data: TradeCreate,
@@ -128,7 +153,8 @@ async def create_trade(
     actor: ActorDep,
     instrument_repository: InstrumentRepositoryDep,
     position_repository: PositionRepositoryDep,
-) -> TradeResponse:
+    config: PolicyConfigDep,
+) -> TradeResponse | JSONResponse:
     """Create a new trade."""
 
     # Validate instrument exists
@@ -148,15 +174,37 @@ async def create_trade(
             detail=f"Portfolio {trade_data.portfolio_id} not found",
         )
 
+    session = trade_repository.session
     try:
-        # Create trade
-        trade = await trade_repository.create(tenant_id=owning_tenant_id, **trade_data.model_dump())
+        outcome = await gate_trade(
+            session, actor=actor, tool="create_trade", trade=trade_data, config=config
+        )
+    except PolicyViolation as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=exc.envelope) from exc
 
-        # Trigger position update (simplified - would normally be async job)
-        await _update_position_for_trade(
-            trade, position_repository, trade_repository, tenant_id=owning_tenant_id
+    if outcome.envelope is not None:
+        held = _held(outcome)
+        return JSONResponse(
+            status_code=status.HTTP_202_ACCEPTED, content=held.model_dump(mode="json")
         )
 
+    notional = trade_notional(trade_data)
+    try:
+        async with ToolAuditScope(
+            session,
+            outcome=outcome,
+            tool="create_trade",
+            portfolio_id=trade_data.portfolio_id,
+            notional_usd=notional,
+        ) as scope:
+            trade = await _book(
+                trade_data,
+                trade_repository,
+                position_repository,
+                tenant_id=owning_tenant_id,
+            )
+            scope.set_result(_booked_result(trade, notional))
+        await session.commit()
         return TradeResponse.model_validate(trade)
 
     except Exception as e:
@@ -175,66 +223,55 @@ async def create_trade(
     response_model=BulkTradeResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Bulk upload trades",
-    description="Upload multiple trades at once",
+    description=(
+        "Upload multiple trades at once. Every row goes through the policy gate on its "
+        "own and counts toward the session-aggregate materiality ledger, so splitting an "
+        "order into small rows does not avoid approval. Held rows are listed in ``held`` "
+        "and the response is 202 when any row was held."
+    ),
+    responses={202: {"model": BulkTradeResponse, "description": "Some rows held for approval"}},
 )
 async def bulk_upload_trades(
     upload_data: BulkTradeUpload,
+    response: Response,
     trade_repository: TradeRepositoryDep,
     actor: ActorDep,
     instrument_repository: InstrumentRepositoryDep,
     position_repository: PositionRepositoryDep,
+    config: PolicyConfigDep,
 ) -> BulkTradeResponse:
     """Bulk upload trades."""
-
-    created_count = 0
-    errors: list[str] = []
-
-    for i, trade_data in enumerate(upload_data.trades):
-        try:
-            # Validate instrument exists
-            instrument = await instrument_repository.get_by_isin(
-                trade_data.isin, tenant_id=actor.tenant_id
-            )
-            if not instrument:
-                errors.append(f"Row {i + 1}: Instrument {trade_data.isin} not found")
-                continue
-
-            owning_tenant_id = await _get_portfolio_tenant_for_actor(
-                trade_repository.session, trade_data.portfolio_id, actor_tenant_id=actor.tenant_id
-            )
-            if owning_tenant_id is None:
-                errors.append(f"Row {i + 1}: Portfolio {trade_data.portfolio_id} not found")
-                continue
-
-            # Create trade
-            trade = await trade_repository.create(
-                tenant_id=owning_tenant_id, **trade_data.model_dump()
-            )
-            created_count += 1
-
-            # Update position (simplified)
-            await _update_position_for_trade(
-                trade, position_repository, trade_repository, tenant_id=owning_tenant_id
-            )
-
-        except Exception as e:
-            errors.append(f"Row {i + 1}: {e!s}")
-
-    return BulkTradeResponse(created=created_count, errors=errors, total=len(upload_data.trades))
+    result = await _book_rows(
+        upload_data.trades,
+        trade_repository=trade_repository,
+        actor=actor,
+        instrument_repository=instrument_repository,
+        position_repository=position_repository,
+        config=config,
+    )
+    if result.held:
+        response.status_code = status.HTTP_202_ACCEPTED
+    return result
 
 
 @router.post(
     "/upload-csv",
     response_model=BulkTradeResponse,
     summary="Upload trades from CSV",
-    description="Upload trades from a CSV file",
+    description=(
+        "Upload trades from a CSV file. Rows are gated one by one, as for /trades/bulk; "
+        "an optional ``rationale`` column is recorded on each row's audit entry."
+    ),
+    responses={202: {"model": BulkTradeResponse, "description": "Some rows held for approval"}},
 )
 async def upload_trades_csv(
+    response: Response,
     file: UploadFile = File(...),
     trade_repository: TradeRepositoryDep = ...,  # type: ignore[assignment]
     actor: ActorDep = ...,  # type: ignore[assignment]
     instrument_repository: InstrumentRepositoryDep = ...,  # type: ignore[assignment]
     position_repository: PositionRepositoryDep = ...,  # type: ignore[assignment]
+    config: PolicyConfigDep = ...,  # type: ignore[assignment]
 ) -> BulkTradeResponse:
     """Upload trades from CSV file.
 
@@ -243,6 +280,7 @@ async def upload_trades_csv(
     - Row count limit (configurable, default 10000)
     - UTF-8 encoding required
     - CSV extension required
+    - Every row through the policy gate (see ``bulk_upload_trades``)
     """
     settings = get_settings()
 
@@ -300,11 +338,18 @@ async def upload_trades_csv(
                     status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=error_detail
                 ) from e
 
-        # Use bulk upload logic
         upload_data = BulkTradeUpload(trades=trades)
-        return await bulk_upload_trades(
-            upload_data, trade_repository, actor, instrument_repository, position_repository
+        result = await _book_rows(
+            upload_data.trades,
+            trade_repository=trade_repository,
+            actor=actor,
+            instrument_repository=instrument_repository,
+            position_repository=position_repository,
+            config=config,
         )
+        if result.held:
+            response.status_code = status.HTTP_202_ACCEPTED
+        return result
 
     except UnicodeDecodeError as e:
         raise HTTPException(
@@ -392,3 +437,175 @@ async def _update_position_for_trade(
         quantity=net_quantity,
         cost_basis=cost_basis,
     )
+
+
+def trade_notional(trade: TradeCreate) -> Decimal:
+    """Notional the gate sees: quantity x clean price / 100, as the MCP tools compute it."""
+    return trade.quantity * trade.price / Decimal("100")
+
+
+async def gate_trade(
+    session: AsyncSession,
+    *,
+    actor: AuthenticatedActor,
+    tool: str,
+    trade: TradeCreate,
+    config: PolicyConfig,
+    row: int | None = None,
+) -> GateOutcome:
+    """Run one trade through the policy gate the MCP tools use.
+
+    Writes the gate's audit row (``TOOL_INVOKE``, ``APPROVAL_REQUESTED`` or
+    ``POLICY_VIOLATION``), contributes the notional to the session-aggregate
+    ledger and raises :class:`PolicyViolation` on Deny.
+    """
+    payload: dict[str, Any] = {
+        "channel": "rest",
+        "isin": trade.isin,
+        "side": trade.side.value,
+        "qty": str(trade.quantity),
+        "price": str(trade.price),
+    }
+    if row is not None:
+        payload["row"] = row
+    try:
+        return await enforce_as(
+            session,
+            actor_id=actor.id,
+            tenant_id=actor.tenant_id,
+            tool=tool,
+            config=config,
+            portfolio_id=trade.portfolio_id,
+            notional_usd=trade_notional(trade),
+            rationale=trade.rationale,
+            request_payload=payload,
+            approval_id=uuid.uuid4().hex,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+
+def _held(outcome: GateOutcome) -> TradeHeldResponse:
+    envelope = outcome.envelope or {}
+    violation = envelope.get("policy_violation", {})
+    return TradeHeldResponse(
+        approval_id=str(envelope.get("approval_id", "")),
+        reason=str(violation.get("reason", "")),
+        rule_text=str(violation.get("rule_text", "")),
+        rule_source=str(violation.get("rule_source", "")),
+        envelope=envelope,
+    )
+
+
+def _denied_message(row: int, exc: PolicyViolation) -> str:
+    violation = exc.envelope.get("policy_violation", {})
+    reason = violation.get("reason", "DENY")
+    return f"Row {row}: denied by policy ({reason}): {violation.get('rule_text', '')}".rstrip()
+
+
+def _booked_result(trade: Any, notional: Decimal) -> dict[str, Any]:
+    return {
+        "id": trade.id,
+        "isin": trade.isin,
+        "portfolio_id": trade.portfolio_id,
+        "notional_usd": str(notional),
+        "channel": "rest",
+    }
+
+
+async def _book(
+    trade_data: TradeCreate,
+    trade_repository: Any,
+    position_repository: Any,
+    *,
+    tenant_id: str,
+) -> Any:
+    """Insert the trade and update its position. Call only after the gate allowed it."""
+    trade = await trade_repository.create(
+        tenant_id=tenant_id, **trade_data.model_dump(exclude={"rationale"})
+    )
+    await _update_position_for_trade(
+        trade, position_repository, trade_repository, tenant_id=tenant_id
+    )
+    return trade
+
+
+async def _book_rows(
+    trades: list[TradeCreate],
+    *,
+    trade_repository: Any,
+    actor: AuthenticatedActor,
+    instrument_repository: Any,
+    position_repository: Any,
+    config: PolicyConfig,
+) -> BulkTradeResponse:
+    """Gate and book bulk or CSV rows one at a time.
+
+    Each row is a separate ``upload_trades_csv`` gate call, so each row gets its
+    own audit row and adds to the actor's running total in the aggregate
+    ledger: once the window total crosses materiality, later rows are held
+    (agents) or need a rationale (humans) even when every row is small.
+    """
+    session = trade_repository.session
+    created_count = 0
+    errors: list[str] = []
+    held: list[BulkTradeHeld] = []
+
+    for i, trade_data in enumerate(trades):
+        row = i + 1
+        try:
+            instrument = await instrument_repository.get_by_isin(
+                trade_data.isin, tenant_id=actor.tenant_id
+            )
+            if not instrument:
+                errors.append(f"Row {row}: Instrument {trade_data.isin} not found")
+                continue
+
+            owning_tenant_id = await _get_portfolio_tenant_for_actor(
+                session, trade_data.portfolio_id, actor_tenant_id=actor.tenant_id
+            )
+            if owning_tenant_id is None:
+                errors.append(f"Row {row}: Portfolio {trade_data.portfolio_id} not found")
+                continue
+
+            try:
+                outcome = await gate_trade(
+                    session,
+                    actor=actor,
+                    tool="upload_trades_csv",
+                    trade=trade_data,
+                    config=config,
+                    row=row,
+                )
+            except PolicyViolation as exc:
+                errors.append(_denied_message(row, exc))
+                continue
+
+            if outcome.envelope is not None:
+                held.append(BulkTradeHeld(row=row, **_held(outcome).model_dump()))
+                continue
+
+            notional = trade_notional(trade_data)
+            async with ToolAuditScope(
+                session,
+                outcome=outcome,
+                tool="upload_trades_csv",
+                portfolio_id=trade_data.portfolio_id,
+                notional_usd=notional,
+            ) as scope:
+                trade = await _book(
+                    trade_data,
+                    trade_repository,
+                    position_repository,
+                    tenant_id=owning_tenant_id,
+                )
+                scope.set_result(_booked_result(trade, notional))
+            await session.commit()
+            created_count += 1
+
+        except HTTPException as e:
+            errors.append(f"Row {row}: {e.detail}")
+        except Exception as e:
+            errors.append(f"Row {row}: {e!s}")
+
+    return BulkTradeResponse(created=created_count, errors=errors, total=len(trades), held=held)

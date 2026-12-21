@@ -87,6 +87,10 @@ def _run_governed(transport: str, host: str | None, port: int | None) -> None:
     init_tracing("bondfoundry-engine-mcp")
     instrument_httpx()
     mcp = build_app()
+    # Pick the policy ledger store now so its choice (and any warning) is logged at start.
+    from ..policy_ledger import default_ledger
+
+    default_ledger()
 
     if transport == "stdio":
         env = get_settings().environment

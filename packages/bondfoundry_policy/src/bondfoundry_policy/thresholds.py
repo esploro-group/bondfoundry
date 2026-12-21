@@ -12,17 +12,17 @@ gate routes to HITL regardless of any single call's size.
 
 Implementation notes:
 
-- The ledger lives in-process for now (a dict keyed by (actor_id, portfolio_id)).
-  A multi-process deployment writes through to Postgres via the engine
-  (deferred to Phase D; the in-process ledger is correct for single-worker
-  deploys and for tests). The `SessionAggregateLedger` interface lets the
-  engine swap in a Postgres-backed implementation without touching the gate.
-- Entries older than ``window`` are evicted on access; the data structure
-  is intentionally simple (deque per key) since the cardinality is small
-  (one entry per actor-portfolio pair).
-- Concurrency: callers wrap the contribute/check pair in an ``asyncio.Lock``
-  per (actor, portfolio) where atomic-ish behaviour matters. The dict
-  operations themselves are atomic in CPython.
+- ``LedgerStore`` is the storage interface. This package ships
+  ``InMemoryLedgerStore`` (a dict of deques in one process), which is only
+  correct when a single process serves every gated call: two API replicas,
+  two uvicorn workers or a restart each start from an empty total. The
+  engine's ``bondfoundry.policy_ledger.SqlLedgerStore`` keeps the entries in
+  the deployment's database and is what the engine uses whenever a database
+  URL is configured.
+- Stores that implement ``add_and_sum`` (both shipped stores do) record the
+  contribution and read the window total in one atomic step, so concurrent
+  calls cannot both read a total that misses the other's contribution.
+- Entries older than ``window`` are evicted on access.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 
 @dataclass(frozen=True)
@@ -47,16 +47,34 @@ class LedgerEntry:
     notional_usd: Decimal
 
 
+@runtime_checkable
 class LedgerStore(Protocol):
-    """Abstract interface so engine can substitute a Postgres-backed ledger."""
+    """Storage behind :class:`SessionAggregateLedger`."""
 
     def add(self, key: LedgerKey, notional_usd: Decimal) -> None: ...
     def window_sum(self, key: LedgerKey, window_seconds: float) -> Decimal: ...
     def clear(self, key: LedgerKey | None = None) -> None: ...
 
 
+@runtime_checkable
+class AtomicLedgerStore(LedgerStore, Protocol):
+    """A store that can add a contribution and read the window total atomically."""
+
+    def add_and_sum(self, key: LedgerKey, notional_usd: Decimal, window_seconds: float) -> Decimal:
+        """Record ``notional_usd`` and return the window total including it.
+
+        Concurrent calls for the same key must serialise: each sees every
+        contribution that finished before it.
+        """
+        ...
+
+
 class InMemoryLedgerStore:
-    """Default in-process ledger. Good for single-worker deploys + tests."""
+    """In-process ledger for tests and explicit single-process dev mode.
+
+    Totals are lost on restart and are not shared between processes or
+    replicas; use the engine's database-backed store for anything else.
+    """
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -69,15 +87,25 @@ class InMemoryLedgerStore:
             )
 
     def window_sum(self, key: LedgerKey, window_seconds: float) -> Decimal:
-        cutoff = time.time() - window_seconds
         with self._lock:
-            entries = self._entries.get(key)
-            if not entries:
-                return Decimal("0")
-            # Evict expired entries from the left.
-            while entries and entries[0].ts < cutoff:
-                entries.popleft()
-            return sum((e.notional_usd for e in entries), Decimal("0"))
+            return self._window_sum_locked(key, window_seconds)
+
+    def add_and_sum(self, key: LedgerKey, notional_usd: Decimal, window_seconds: float) -> Decimal:
+        with self._lock:
+            self._entries.setdefault(key, deque()).append(
+                LedgerEntry(ts=time.time(), notional_usd=notional_usd)
+            )
+            return self._window_sum_locked(key, window_seconds)
+
+    def _window_sum_locked(self, key: LedgerKey, window_seconds: float) -> Decimal:
+        cutoff = time.time() - window_seconds
+        entries = self._entries.get(key)
+        if not entries:
+            return Decimal("0")
+        # Evict expired entries from the left.
+        while entries and entries[0].ts < cutoff:
+            entries.popleft()
+        return sum((e.notional_usd for e in entries), Decimal("0"))
 
     def clear(self, key: LedgerKey | None = None) -> None:
         with self._lock:
@@ -114,8 +142,11 @@ class SessionAggregateLedger:
         to HITL — even if the single-call notional was below.
         """
         key = LedgerKey(actor_id=actor_id, portfolio_id=portfolio_id)
-        self.store.add(key, notional_usd)
-        running = self.store.window_sum(key, self.window_seconds)
+        if isinstance(self.store, AtomicLedgerStore):
+            running = self.store.add_and_sum(key, notional_usd, self.window_seconds)
+        else:
+            self.store.add(key, notional_usd)
+            running = self.store.window_sum(key, self.window_seconds)
         return running > threshold_usd, running
 
     def peek(self, *, actor_id: str, portfolio_id: str) -> Decimal:
@@ -142,7 +173,8 @@ class SessionAggregateLedger:
             self.store.clear()
 
 
-# Module-global singleton so the gate has a stable handle. Tests reset it.
+# Module-global handle. In-memory until a host installs a shared store with
+# ``set_default_ledger`` (the engine does when a database URL is configured).
 _default_ledger = SessionAggregateLedger()
 
 
@@ -150,11 +182,19 @@ def default_ledger() -> SessionAggregateLedger:
     return _default_ledger
 
 
+def set_default_ledger(ledger: SessionAggregateLedger) -> None:
+    """Replace the module-global ledger, e.g. with one backed by a shared database."""
+    global _default_ledger
+    _default_ledger = ledger
+
+
 __all__ = [
+    "AtomicLedgerStore",
     "InMemoryLedgerStore",
     "LedgerEntry",
     "LedgerKey",
     "LedgerStore",
     "SessionAggregateLedger",
     "default_ledger",
+    "set_default_ledger",
 ]

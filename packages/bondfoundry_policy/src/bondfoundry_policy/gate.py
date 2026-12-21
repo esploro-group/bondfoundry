@@ -21,6 +21,9 @@ Decision matrix:
   Tier.T2  (above-materiality write)
     role insufficient                                           -> Deny(INSUFFICIENT_ROLE)
     tool in effective llm_blocked_tools and actor.kind == llm   -> Deny(LLM_BLOCKED_TOOL)
+    actor.kind != human  and window total > effective_materiality -> RequireHumanApproval(MATERIALITY)
+    actor.kind == human  and window total > effective_materiality
+       and not rationale                                        -> Deny(MISSING_RATIONALE)
     actor.kind != human  and notional > effective_materiality   -> RequireHumanApproval(MATERIALITY)
     actor.kind == human  and notional > effective_materiality
        and not rationale                                        -> Deny(MISSING_RATIONALE)
@@ -174,6 +177,10 @@ def evaluate(
             )
             if over_aggregate and actor.kind != _HUMAN:
                 return RequireHumanApproval(clauses[PolicyReason.MATERIALITY_OVER_THRESHOLD])
+            # A human splitting an above-materiality order into small calls
+            # still owes the rationale the whole order would have needed.
+            if over_aggregate and not (rationale and rationale.strip()):
+                return Deny(clauses[PolicyReason.MISSING_RATIONALE])
 
         # LLM + engine cannot auto-confirm above materiality.
         if actor.kind != _HUMAN and notional > threshold:

@@ -6,6 +6,7 @@ from .base import Base, BaseNoTimestamps
 from .curve import Curve, CurvePoint
 from .instrument import Instrument
 from .job import Job
+from .policy_ledger import PolicyLedgerEntry
 from .policy_override import PortfolioPolicy
 from .portfolio import ActorPortfolioAccess, Portfolio, PortfolioRole
 from .position import Position
@@ -25,6 +26,7 @@ __all__ = [
     "CurvePoint",
     "Instrument",
     "Job",
+    "PolicyLedgerEntry",
     "Portfolio",
     "PortfolioPolicy",
     "PortfolioRole",

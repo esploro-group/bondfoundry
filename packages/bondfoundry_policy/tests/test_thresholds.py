@@ -164,3 +164,28 @@ def test_reset_without_arguments_clears_everyone() -> None:
     ledger.reset()
     assert ledger.peek(actor_id="alice", portfolio_id="p1") == Decimal("0")
     assert ledger.peek(actor_id="bob", portfolio_id="p2") == Decimal("0")
+
+
+def test_in_memory_add_and_sum_is_atomic_under_threads() -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    from bondfoundry_policy.thresholds import AtomicLedgerStore
+
+    store = InMemoryLedgerStore()
+    assert isinstance(store, AtomicLedgerStore)
+    key = LedgerKey(actor_id="llm:s1", portfolio_id="p")
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        totals = list(pool.map(lambda _: store.add_and_sum(key, Decimal("1"), 60), range(200)))
+    assert sorted(totals) == [Decimal(n) for n in range(1, 201)]
+
+
+def test_set_default_ledger_replaces_the_module_ledger() -> None:
+    from bondfoundry_policy import thresholds
+
+    original = thresholds.default_ledger()
+    replacement = SessionAggregateLedger(store=InMemoryLedgerStore())
+    try:
+        thresholds.set_default_ledger(replacement)
+        assert thresholds.default_ledger() is replacement
+    finally:
+        thresholds.set_default_ledger(original)

@@ -21,18 +21,32 @@ def _write_minimal_plugin(root: Path, description: str) -> None:
         encoding="utf-8",
     )
     (root / ".claude-plugin/marketplace.json").write_text(
-        json.dumps({"name": "test", "owner": {"name": "test"}, "plugins": [{"name": "bondfoundry", "source": "./"}]}),
+        json.dumps(
+            {
+                "name": "test",
+                "owner": {"name": "test"},
+                "plugins": [{"name": "bondfoundry", "source": "./"}],
+            }
+        ),
         encoding="utf-8",
     )
     (root / ".mcp.json").write_text(
-        json.dumps({"mcpServers": {"bondfoundry": {"command": "bondfoundry-mcp", "args": ["--mode", "desk"]}}}),
+        json.dumps(
+            {
+                "mcpServers": {
+                    "bondfoundry": {"command": "bondfoundry-mcp", "args": ["--mode", "desk"]}
+                }
+            }
+        ),
         encoding="utf-8",
     )
     for skill in ("bond-quant-analyst", "credit-risk-analyst", "mnpi-compliance-reviewer"):
         d = root / "skills" / skill
         d.mkdir(parents=True, exist_ok=True)
         desc = description if skill == "credit-risk-analyst" else '"Valid description"'
-        (d / "SKILL.md").write_text(f"---\nname: {skill}\ndescription: {desc}\n---\n\nBody\n", encoding="utf-8")
+        (d / "SKILL.md").write_text(
+            f"---\nname: {skill}\ndescription: {desc}\n---\n\nBody\n", encoding="utf-8"
+        )
 
 
 class CheckPluginTests(unittest.TestCase):

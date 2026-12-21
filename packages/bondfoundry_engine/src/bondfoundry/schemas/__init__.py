@@ -60,11 +60,13 @@ from .report import (
     ShiftLadderResponse as PortfolioShiftLadderResponse,
 )
 from .trade import (
+    BulkTradeHeld,
     BulkTradeResponse,
     BulkTradeUpload,
     CSVTradeRow,
     TradeCreate,
     TradeFilter,
+    TradeHeldResponse,
     TradeResponse,
 )
 
@@ -73,6 +75,7 @@ __all__ = [
     "BatchPricingResponse",
     "BulkInstrumentResponse",
     "BulkInstrumentUpload",
+    "BulkTradeHeld",
     "BulkTradeResponse",
     "BulkTradeUpload",
     "CSVTradeRow",
@@ -124,5 +127,6 @@ __all__ = [
     # Trade
     "TradeCreate",
     "TradeFilter",
+    "TradeHeldResponse",
     "TradeResponse",
 ]

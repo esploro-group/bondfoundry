@@ -41,6 +41,12 @@ Requests are rate-limited per IP address. Rate limit headers are returned:
 - CSV upload `POST /api/v1/trades/upload-csv`
 - Queue consumer receiving trade events
 
+The REST and CSV routes run every trade (every row, for bulk and CSV) through the
+policy gate before booking it. Above-materiality trades from agent or engine actors
+return `202` with an `approval_id` and are not booked; denied trades return `403`
+with the policy clause. Humans above the rationale threshold send a `rationale` field
+(or CSV column). See `documentation/for-engineers/adding-a-trade-feed.md`.
+
 **API Example:**
 ```bash
 # Create a trade

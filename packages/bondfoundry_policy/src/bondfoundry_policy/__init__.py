@@ -41,6 +41,7 @@ from bondfoundry_policy.gate import (
 from bondfoundry_policy.thresholds import (
     SessionAggregateLedger,
     default_ledger,
+    set_default_ledger,
 )
 from bondfoundry_policy.tiers import TOOL_TIER, Tier, role_satisfies_tier, tier_for_tool
 
@@ -73,6 +74,7 @@ __all__ = [
     "is_signed_approval_envelope",
     "load_policy_config",
     "role_satisfies_tier",
+    "set_default_ledger",
     "sign_envelope",
     "tier_for_tool",
     "uncovered_tools",

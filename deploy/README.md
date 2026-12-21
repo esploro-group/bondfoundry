@@ -95,6 +95,20 @@ The HPA is configured to scale based on CPU and memory:
 kubectl -n bondfoundry get hpa
 ```
 
+#### Policy ledger across replicas
+
+The policy gate adds up each actor's notional per portfolio over a rolling 24-hour
+window, so an order split into small trades still needs approval. With several API
+replicas that running total has to be shared. The engine keeps it in Postgres, in the
+`policy_ledger_entries` table that migration `013_policy_ledger` creates, so run the
+migration job before rolling out this version. Every replica, and every process after a
+restart, then sees the same total.
+
+`BONDFOUNDRY_LEDGER_STORE=memory` switches to a per-process store. Use it only for
+single-process local development: each replica and worker would keep its own total. The
+engine logs a warning at startup if you set it with more than one worker
+(`WEB_CONCURRENCY`) or outside the `dev` environment.
+
 ### Monitoring
 
 #### Prometheus
