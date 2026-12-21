@@ -80,7 +80,7 @@ The headline detection mitigation. AIGF v2.0 specifies four tiers:
 BondFoundry targets **Tier 3**. The implementation is `packages/bondfoundry_engine/.../audit/chain.py`:
 
 - Each `audit_events` row carries `prev_hash` + `row_hash`.
-- `row_hash = sha256(prev_hash || canonical_json(row_minus_hashes))`.
+- `row_hash = sha256(prev_hash + "|" + canonical_json(row_minus_hashes))`, hashed as UTF-8 (the literal `|` separator is part of the hashed bytes).
 - Tampering with any row breaks every downstream hash.
 - Verification: `bondfoundry-finos verify-chain` walks the chain end-to-end in O(n) and reports the first divergence.
 

@@ -78,7 +78,8 @@ MITIGATIONS: list[Mitigation] = [
         mitigates=["AIR-DET-21", "AIR-RC-22"],
         summary=(
             "Audit_events rows are linked into a hash chain (each row's "
-            "row_hash = sha256(prev_hash || canonical_json(row))). Tampering "
+            'row_hash = sha256(prev_hash + "|" + canonical_json(row)), '
+            "hashed as UTF-8). Tampering "
             "with a row breaks every downstream row's hash; verification is "
             "O(n) and runs both on demand and on a 1-hour cron."
         ),

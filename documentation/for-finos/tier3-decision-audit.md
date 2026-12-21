@@ -18,7 +18,7 @@ FINOS AIGF v2.0 specifies four tiers of decision audit. BondFoundry targets Tier
 Each row in `audit_events` carries two extra columns:
 
 - `prev_hash` — the `row_hash` of the immediately-preceding row in the same Postgres sequence
-- `row_hash` — `sha256(prev_hash || canonical_json(row_minus_hashes))`
+- `row_hash` — `sha256(prev_hash + "|" + canonical_json(row_minus_hashes))`, hashed as UTF-8 (the literal `|` separator is part of the hashed bytes)
 
 `canonical_json` produces a sorted-keys JSON serialization of the row's content (everything except `prev_hash` and `row_hash` themselves). Tampering with any field changes the row's `row_hash`; the next row's `prev_hash` no longer matches; the chain breaks.
 

@@ -25,6 +25,13 @@ Notable changes to BondFoundry. The format follows
 
 ### Fixed
 
+- The audit-chain hash construction is now documented exactly as implemented,
+  `sha256(prev_hash + "|" + canonical_json(row_minus_hashes))` hashed as UTF-8,
+  in the `chain.py` docstring and the FINOS audit docs; the previous
+  `prev_hash || canonical_json(...)` notation omitted the literal `|` separator,
+  so a third-party verifier following it computed a different hash. A worked
+  example with a hard-coded expected hash pins the construction in tests
+  ([#149](https://github.com/esploro-group/bondfoundry/issues/149)).
 - The credit-risk-analyst skill's frontmatter now parses as YAML, and the plugin check
   loads every skill and command frontmatter with `yaml.safe_load`
   ([#150](https://github.com/esploro-group/bondfoundry/issues/150)).

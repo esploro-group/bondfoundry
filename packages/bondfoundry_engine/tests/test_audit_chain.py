@@ -95,3 +95,22 @@ def test_reordering_keys_does_not_change_hash() -> None:
     h_normal = compute_row_hash(ZERO_HASH, row)
     h_reordered = compute_row_hash(ZERO_HASH, dict(reversed(list(row.items()))))
     assert h_normal == h_reordered
+
+
+def test_row_hash_matches_documented_construction() -> None:
+    # Worked example for third-party verifiers (#149): the hashed bytes are
+    # prev_hash + "|" + canonical_json(row), UTF-8. The expected values below
+    # were derived from that formula alone, not from compute_row_hash.
+    row = _row(1)
+    assert canonical_row_json(row) == (
+        '{"actor_id":"human:demo-user","actor_kind":"human","approval_id":null,'
+        '"correlation_id":"trace-1","event_type":"TOOL_INVOKE",'
+        '"framework_ref":{"controls":["AIR-DET-21"]},"id":1,"notional_usd":"0",'
+        '"portfolio_id":"demo:treasury","rationale":null,'
+        '"request_payload":{"isin":"US10Y"},"result":null,"rule_source":null,'
+        '"rule_text":null,"tenant_id":"demo","tier":"T0","tool":"price_bond",'
+        '"ts":"2026-05-28T10:00:00Z"}'
+    )
+    assert compute_row_hash(ZERO_HASH, row) == (
+        "b4f02678034fc1edc19b59c42b1e5a8ff151159876bdd3538d3be72052333222"
+    )

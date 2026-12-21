@@ -1,6 +1,8 @@
 """Tier-3 hash chain for ``audit_events``.
 
-Per-row: ``row_hash = sha256(prev_hash || canonical_json(row_minus_hashes))``.
+Per-row: ``row_hash = sha256(prev_hash + "|" + canonical_json(row_minus_hashes))``
+(the literal ``|`` separator is part of the hashed bytes; the whole
+string is encoded as UTF-8 before hashing).
 ``prev_hash`` is the ``row_hash`` of the immediately preceding row in the
 same tenant's chain (id-ordered). The chain begins with the all-zero
 hash for tenant ``T``'s first row.
