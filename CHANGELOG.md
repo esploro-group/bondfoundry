@@ -25,6 +25,16 @@ Notable changes to BondFoundry. The format follows
 
 ### Fixed
 
+- The policy gate's session-aggregate ledger (the running total that stops an order split
+  into small trades from avoiding approval) is now kept in Postgres
+  (`policy_ledger_entries`, migration `013_policy_ledger`) by the new
+  `bondfoundry.policy_ledger.SqlLedgerStore`. Before, it lived in each process's memory, so
+  with the reference deployment's 2 to 10 API replicas, or after a restart, each process
+  started from its own empty total. The store adds and sums under a per-key Postgres
+  advisory lock, so concurrent calls cannot both miss each other's contribution. It is the
+  default; `BONDFOUNDRY_LEDGER_STORE=memory` keeps the in-process store for single-process
+  dev and logs a warning with more than one worker or outside `dev`. Run migrations before
+  upgrading.
 - REST trade routes (`POST /api/v1/trades/`, `/trades/bulk`, `/trades/upload-csv`) now run
   every trade, and every bulk or CSV row, through the same policy gate as the MCP
   `create_trade` and `upload_trades_csv` tools. Before, they checked only tenant and

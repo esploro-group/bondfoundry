@@ -13,6 +13,7 @@ Every state-mutating MCP tool calls :func:`enforce` first, which:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass
 from decimal import Decimal
@@ -33,7 +34,6 @@ from bondfoundry_policy import (
 )
 from bondfoundry_policy.catalog import framework_ref_for
 from bondfoundry_policy.envelope import sign_envelope
-from bondfoundry_policy.thresholds import default_ledger
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -44,6 +44,7 @@ from ..models import (
     AuditEvent,
     AuditEventType,
 )
+from ..policy_ledger import default_ledger
 from .auth import actor_id_var, resolve_or_provision, tenant_id_var
 
 logger = logging.getLogger("bondfoundry.mcp_server.gate")
@@ -176,7 +177,10 @@ async def enforce_as(
         role_for_portfolio=role,
     )
 
-    decision = evaluate(
+    # The ledger may be the database-backed store, which does blocking I/O;
+    # run the (otherwise pure) gate in a worker thread.
+    decision = await asyncio.to_thread(
+        evaluate,
         op=op,
         actor=actor_ctx,
         rationale=rationale,

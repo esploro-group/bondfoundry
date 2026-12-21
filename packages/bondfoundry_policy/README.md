@@ -68,7 +68,7 @@ Every `clause` carries the verbatim rule text and a JSON-pointer into the source
 - **Wrap an LLM tool-call boundary** — call `evaluate(...)` before letting an agent execute any state-changing function, regardless of which agent framework you use (Claude, OpenAI, LangChain, MCP).
 - **Embed governance in non-AI workflows** — apply the same tier model to RPA bots, scheduled jobs, or human-only flows that need a uniform approval surface.
 - **Audit-traceable approvals** — every `RequireHumanApproval` produces an HMAC-signed envelope; `sign_envelope` / `verify_envelope` give you tamper-evident approval records.
-- **Materiality ledgers** — track session-aggregate notional across many small actions to enforce per-session caps without per-call thresholds.
+- **Materiality ledgers** — track session-aggregate notional across many small actions to enforce per-session caps without per-call thresholds. The bundled `InMemoryLedgerStore` lives in one process; if more than one process or replica runs the gate, plug in a shared `LedgerStore` (implement `add_and_sum` atomically) and install it with `set_default_ledger`. The BondFoundry engine ships a Postgres one (`bondfoundry.policy_ledger.SqlLedgerStore`).
 - **FINOS AIGF v2.0 mapping** — every Tier and tool exports a `FrameworkRef`, so coverage tooling (e.g. `bondfoundry-finos`) can map your code to AIR risks without extra wiring.
 
 ## Decision types

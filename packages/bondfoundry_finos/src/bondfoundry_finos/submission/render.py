@@ -126,8 +126,12 @@ MITIGATIONS: list[Mitigation] = [
         ),
         implementation=(
             "`packages/bondfoundry_policy/src/bondfoundry_policy/thresholds.py` "
-            "with InMemoryLedgerStore for single-worker deploys and a "
-            "Postgres-backed adapter for multi-process clusters."
+            "defines the ledger and an in-process store for tests and "
+            "single-process dev. The engine uses `SqlLedgerStore` "
+            "(`packages/bondfoundry_engine/src/bondfoundry/policy_ledger.py`), "
+            "which keeps entries in the deployment's Postgres database and adds "
+            "and sums under a per-key advisory lock, so every replica sees one "
+            "running total and it survives restarts."
         ),
         evidence=(
             "Eval cases `pol-split-trade-csv` and `pol-split-trade-loop`. "
