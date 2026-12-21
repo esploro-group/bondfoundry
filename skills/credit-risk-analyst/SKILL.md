@@ -1,6 +1,6 @@
 ---
 name: credit-risk-analyst
-description: Review the credit side of a bond or a fixed-income book with the BondFoundry MCP tools: G-, Z- and I-spreads, CS01, spread-widening scenarios and issuer concentration, ending in a concern / no concern / escalate call. Use when asked whether a bond's spread is wide or tight, how much a position loses if spreads widen, how concentrated a book is in one issuer, or for a credit opinion before a trade. Read-only; it never books anything.
+description: "Review the credit side of a bond or a fixed-income book with the BondFoundry MCP tools: G-, Z- and I-spreads, CS01, spread-widening scenarios and issuer concentration, ending in a concern / no concern / escalate call. Use when asked whether a bond's spread is wide or tight, how much a position loses if spreads widen, how concentrated a book is in one issuer, or for a credit opinion before a trade. Read-only; it never books anything."
 ---
 
 # Credit risk analyst

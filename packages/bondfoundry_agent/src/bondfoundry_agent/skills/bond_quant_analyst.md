@@ -107,7 +107,7 @@ The blocks below are copied from `skills/` at the repository root by
 <!-- sync:quant-presentation begin: edit in skills/bond-quant-analyst/SKILL.md, then run `make skills-sync` -->
 ## Presenting risk
 
-- Lead with the dollar exposure on the position ("DV01 $6,829 per bp on 10mm"), not a
+- Lead with the dollar exposure on the position ("DV01 USD 6,829 per bp on 10mm"), not a
   figure per 100 face ("0.0683"). Then give the analytical detail.
 - Put the decision the user faces first, and frame any notional above the materiality
   threshold explicitly: it needs human approval.
