@@ -25,6 +25,16 @@ Notable changes to BondFoundry. The format follows
 
 ### Fixed
 
+- REST trade routes (`POST /api/v1/trades/`, `/trades/bulk`, `/trades/upload-csv`) now run
+  every trade, and every bulk or CSV row, through the same policy gate as the MCP
+  `create_trade` and `upload_trades_csv` tools. Before, they checked only tenant and
+  portfolio. A held trade is not booked and returns `202` with an `approval_id` and the
+  signed envelope (bulk and CSV list held rows under `held`); a denied trade returns `403`
+  with the policy clause; each gate decision writes its audit row. Callers now need a
+  `trader` grant on the portfolio, and humans above the rationale threshold send a
+  `rationale` field (or CSV column). Each row counts toward the session-aggregate ledger,
+  and a human whose window total crosses materiality now needs a rationale, as a single
+  above-materiality trade does.
 - FIX acceptor (`bondfoundry_fix/order_router.py`): orders now reach the governed
   `create_trade` tool. The router posted plain JSON to `/tools/call`, which the engine
   does not serve, and treated an unrecognised 200 as accepted. It now speaks MCP

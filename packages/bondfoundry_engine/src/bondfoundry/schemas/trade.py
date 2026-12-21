@@ -2,6 +2,7 @@
 
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -42,6 +43,14 @@ class TradeCreate(TradeBase):
     )
 
     source: TradeSource = Field(default=TradeSource.API, description="Source of trade data")
+    rationale: str | None = Field(
+        default=None,
+        max_length=2000,
+        description=(
+            "Why the trade is being booked. The policy gate requires one from a human "
+            "above the rationale threshold; it goes on the audit row, not the trade."
+        ),
+    )
 
 
 class TradeResponse(TradeBase):
@@ -92,12 +101,33 @@ class BulkTradeUpload(BaseModel):
     )
 
 
+class TradeHeldResponse(BaseModel):
+    """A trade the policy gate held for human approval instead of booking."""
+
+    status: str = Field(default="pending_approval", description="Always pending_approval")
+    approval_id: str = Field(description="Reference recorded on the APPROVAL_REQUESTED audit row")
+    reason: str = Field(description="Policy clause reason, e.g. MATERIALITY_OVER_THRESHOLD")
+    rule_text: str = Field(description="Verbatim policy clause text")
+    rule_source: str = Field(description="Where the clause is defined")
+    envelope: dict[str, Any] = Field(description="HMAC-signed approval envelope from the gate")
+
+
+class BulkTradeHeld(TradeHeldResponse):
+    """One bulk or CSV row held for approval."""
+
+    row: int = Field(description="1-based row number in the upload")
+
+
 class BulkTradeResponse(BaseModel):
     """Response for bulk trade upload."""
 
     created: int = Field(description="Number of trades created")
     errors: list[str] = Field(description="List of error messages for failed uploads")
     total: int = Field(description="Total number of trades processed")
+    held: list[BulkTradeHeld] = Field(
+        default_factory=list,
+        description="Rows the policy gate held for human approval; none of them were booked",
+    )
 
 
 class CSVTradeRow(BaseModel):
@@ -112,6 +142,7 @@ class CSVTradeRow(BaseModel):
     price: str  # Will be parsed to Decimal
     currency: str
     counterparty: str | None = None
+    rationale: str | None = None
 
     def to_trade_create(self) -> TradeCreate:
         """Convert CSV row to TradeCreate."""
@@ -126,4 +157,5 @@ class CSVTradeRow(BaseModel):
             currency=self.currency.upper(),
             counterparty=self.counterparty,
             source=TradeSource.CSV,
+            rationale=self.rationale or None,
         )

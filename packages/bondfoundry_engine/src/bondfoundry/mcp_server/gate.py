@@ -100,7 +100,46 @@ async def enforce(
     request_payload: dict | None = None,
     correlation_id: str | None = None,
 ) -> GateOutcome:
-    """Run the policy gate + write the audit row. Raise on Deny."""
+    """Run the policy gate + write the audit row. Raise on Deny.
+
+    The actor and tenant come from the MCP transport's contextvars. The REST
+    API resolves its caller differently and calls :func:`enforce_as`.
+    """
+    return await enforce_as(
+        session,
+        actor_id=actor_id_var.get(),
+        tenant_id=tenant_id_var.get(),
+        tool=tool,
+        config=config,
+        portfolio_id=portfolio_id,
+        notional_usd=notional_usd,
+        rationale=rationale,
+        request_payload=request_payload,
+        correlation_id=correlation_id,
+    )
+
+
+async def enforce_as(
+    session: AsyncSession,
+    *,
+    actor_id: str | None,
+    tenant_id: str | None,
+    tool: str,
+    config: PolicyConfig,
+    portfolio_id: str | None = None,
+    notional_usd: Decimal | None = None,
+    rationale: str | None = None,
+    request_payload: dict | None = None,
+    correlation_id: str | None = None,
+    approval_id: str | None = None,
+) -> GateOutcome:
+    """Run the policy gate for an explicit actor + tenant and write the audit row.
+
+    Same decision, ledger and audit rows as :func:`enforce`. ``approval_id``,
+    when given, is recorded on an ``APPROVAL_REQUESTED`` row and in the signed
+    envelope so a caller without the agent service's approval queue (the REST
+    API) can hand the requester a reference to the held action.
+    """
     if correlation_id is None:
         try:
             from bondfoundry.observability import correlation_id_from_trace
@@ -108,8 +147,6 @@ async def enforce(
             correlation_id = correlation_id_from_trace()
         except Exception:
             correlation_id = None
-    actor_id = actor_id_var.get()
-    tenant_id = tenant_id_var.get()
     if not actor_id or not tenant_id:
         raise PolicyViolation(
             {
@@ -179,19 +216,20 @@ async def enforce(
         )
 
     if isinstance(decision, (RequireHumanApproval, RequireDualHumanApproval)):
-        envelope = sign_envelope(
-            {
-                "requires_human_approval": True,
-                "requires_two_approvers": isinstance(decision, RequireDualHumanApproval),
-                "policy_violation": decision.clause.to_payload(),
-                "op": {
-                    "tool": tool,
-                    "tier": tier.value,
-                    "portfolio_id": portfolio_id,
-                    "notional_usd": str(notional_usd) if notional_usd else None,
-                },
-            }
-        )
+        unsigned: dict = {
+            "requires_human_approval": True,
+            "requires_two_approvers": isinstance(decision, RequireDualHumanApproval),
+            "policy_violation": decision.clause.to_payload(),
+            "op": {
+                "tool": tool,
+                "tier": tier.value,
+                "portfolio_id": portfolio_id,
+                "notional_usd": str(notional_usd) if notional_usd else None,
+            },
+        }
+        if approval_id is not None:
+            unsigned["approval_id"] = approval_id
+        envelope = sign_envelope(unsigned)
         await _add_chained(
             session,
             AuditEvent(
@@ -205,6 +243,7 @@ async def enforce(
                 notional_usd=notional_usd,
                 request_payload=payload,
                 result=envelope,
+                approval_id=approval_id,
                 rule_text=decision.clause.rule_text,
                 rule_source=decision.clause.rule_source,
                 rationale=rationale,

@@ -24,9 +24,39 @@ def _scalar_result(value: object) -> MagicMock:
     return result
 
 
+class _NoAuditScope:
+    """Stand-in for ToolAuditScope when the session is a mock."""
+
+    def __init__(self, *_args: object, **_kwargs: object) -> None:
+        pass
+
+    async def __aenter__(self) -> "_NoAuditScope":
+        return self
+
+    async def __aexit__(self, *_exc: object) -> None:
+        return None
+
+    def set_result(self, _result: object) -> None:
+        pass
+
+
 @pytest.mark.no_db
-async def test_create_trade_uses_portfolio_owner_tenant_and_rejects_cross_tenant() -> None:
+async def test_create_trade_uses_portfolio_owner_tenant_and_rejects_cross_tenant(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from bondfoundry.api.routers import trades as trades_router
+    from bondfoundry_policy import Allow, PolicyConfig
+
+    gate = AsyncMock(return_value=SimpleNamespace(envelope=None, decision=Allow()))
+    monkeypatch.setattr(trades_router, "gate_trade", gate)
+    monkeypatch.setattr(trades_router, "ToolAuditScope", _NoAuditScope)
+
     app = FastAPI()
+    app.dependency_overrides[trades_router.get_policy_config] = lambda: PolicyConfig(
+        materiality_usd=Decimal("1000000"),
+        require_rationale_above_usd=Decimal("250000"),
+        llm_blocked_tools=frozenset(),
+    )
     app.include_router(router, prefix="/api/v1")
 
     instrument_repo = AsyncMock()
@@ -72,6 +102,8 @@ async def test_create_trade_uses_portfolio_owner_tenant_and_rejects_cross_tenant
         trade_repo.session.execute.return_value = _scalar_result("tenant-a")
         ok = await client.post("/api/v1/trades/", json=payload)
         assert ok.status_code == 201, ok.text
+        gate.assert_awaited_once()
+        assert gate.await_args.kwargs["tool"] == "create_trade"
         position_repo.upsert_position.assert_awaited_once_with(
             portfolio_id="desk-a",
             isin="US912828XG55",
@@ -91,6 +123,8 @@ async def test_create_trade_uses_portfolio_owner_tenant_and_rejects_cross_tenant
         )
         assert denied.status_code == 404
         assert position_repo.upsert_position.await_count == 1
+        # The portfolio check runs before the gate, so nothing was gated.
+        assert gate.await_count == 1
 
 
 @pytest.mark.no_db
