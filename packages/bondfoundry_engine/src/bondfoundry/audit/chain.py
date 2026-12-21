@@ -80,8 +80,12 @@ def canonical_row_json(row: AuditEvent | dict) -> str:
     """Serialize an AuditEvent into the canonical bytes for hashing."""
     if isinstance(row, AuditEvent):
         data = {k: _serialize(getattr(row, k, None)) for k in _CANONICAL_KEYS}
+        policy_sha256 = row.policy_sha256
     else:
         data = {k: _serialize(row.get(k)) for k in _CANONICAL_KEYS}
+        policy_sha256 = row.get("policy_sha256")
+    if policy_sha256 is not None:
+        data["policy_sha256"] = _serialize(policy_sha256)
     return json.dumps(data, sort_keys=True, separators=(",", ":"), default=str)
 
 

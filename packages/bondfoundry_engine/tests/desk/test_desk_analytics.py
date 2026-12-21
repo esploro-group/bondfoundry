@@ -197,6 +197,19 @@ class TestGovernance:
         assert (res["clause"] or {}).get("reason") == reason
         assert res["framework_ref"]["framework"] == "FINOS-AIGF"
 
+    def test_check_policy_returns_policy_sha256(self, tmp_path, monkeypatch) -> None:
+        p = tmp_path / "policy.yaml"
+        p.write_text("materiality_usd: 500000\n", encoding="utf-8")
+        governance._load.cache_clear()
+        monkeypatch.setenv("BONDFOUNDRY_POLICY_FILE", str(p))
+        first = governance.check_policy("create_trade", "human", "trader", D("100"))
+        p.write_text("materiality_usd: 750000\n", encoding="utf-8")
+        governance._load.cache_clear()
+        second = governance.check_policy("create_trade", "human", "trader", D("100"))
+        assert len(first["policy_sha256"]) == 64
+        assert first["policy_sha256"] != second["policy_sha256"]
+        governance._load.cache_clear()
+
     def test_unknown_tool_fails_loudly(self) -> None:
         with pytest.raises(ValueError, match="TOOL_TIER"):
             governance.check_policy("rm_rf", "human", "manager")

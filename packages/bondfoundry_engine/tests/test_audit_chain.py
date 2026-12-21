@@ -114,3 +114,11 @@ def test_row_hash_matches_documented_construction() -> None:
     assert compute_row_hash(ZERO_HASH, row) == (
         "b4f02678034fc1edc19b59c42b1e5a8ff151159876bdd3538d3be72052333222"
     )
+
+
+def test_policy_sha256_is_hashed_into_chain_when_present() -> None:
+    row = _row(1, policy_sha256="a" * 64)
+    assert '"policy_sha256":"' + ("a" * 64) + '"' in canonical_row_json(row)
+    tampered = dict(row, policy_sha256="b" * 64)
+    assert compute_row_hash(ZERO_HASH, row) != compute_row_hash(ZERO_HASH, tampered)
+    assert compute_row_hash(ZERO_HASH, row) != compute_row_hash(ZERO_HASH, _row(1))

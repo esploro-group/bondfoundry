@@ -10,6 +10,7 @@ USD-base sibling's materiality threshold.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
@@ -35,6 +36,7 @@ class PolicyConfig:
     portfolio_rationale_overrides: dict[str, Decimal] = field(default_factory=dict)
     portfolio_llm_blocked_tools: dict[str, frozenset[str]] = field(default_factory=dict)
     clauses: dict[PolicyReason, PolicyClause] = field(default_factory=default_clauses)
+    policy_sha256: str | None = None
 
     def effective_materiality(self, portfolio_id: str | None) -> Decimal:
         """Per-portfolio materiality override → global default."""
@@ -78,7 +80,9 @@ def load_policy_config(path: Path) -> PolicyConfig:
     Missing top-level fields fall back to defaults. Missing clause text
     falls back to :data:`DEFAULT_CLAUSE_TEXT`.
     """
-    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    raw_bytes = path.read_bytes()
+    policy_sha256 = hashlib.sha256(raw_bytes).hexdigest()
+    raw = yaml.safe_load(raw_bytes.decode("utf-8")) or {}
 
     materiality = Decimal(str(raw.get("materiality_usd", "1000000")))
     rationale = Decimal(str(raw.get("require_rationale_above_usd", "250000")))
@@ -117,6 +121,7 @@ def load_policy_config(path: Path) -> PolicyConfig:
         portfolio_rationale_overrides=pf_rationale,
         portfolio_llm_blocked_tools=pf_blocked,
         clauses=clauses,
+        policy_sha256=policy_sha256,
     )
 
 

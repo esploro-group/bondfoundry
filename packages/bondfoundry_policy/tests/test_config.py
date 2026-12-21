@@ -72,3 +72,14 @@ def test_unknown_clause_name_raises(tmp_path: Path) -> None:
     f.write_text("clauses:\n  NOT_A_REAL_REASON: {rule_text: x}\n", encoding="utf-8")
     with pytest.raises(ValueError, match="unknown PolicyReason"):
         load_policy_config(f)
+
+
+def test_policy_sha256_tracks_file_bytes(policy_yaml: Path) -> None:
+    import hashlib
+
+    cfg = load_policy_config(policy_yaml)
+    assert cfg.policy_sha256 == hashlib.sha256(policy_yaml.read_bytes()).hexdigest()
+
+    policy_yaml.write_text("materiality_usd: 2000000\n", encoding="utf-8")
+    updated = load_policy_config(policy_yaml)
+    assert updated.policy_sha256 != cfg.policy_sha256

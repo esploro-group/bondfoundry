@@ -74,6 +74,7 @@ class GateOutcome:
     tenant_id: str
     role: str | None
     envelope: dict | None  # set when RequireHumanApproval or RequireDualHumanApproval
+    policy_sha256: str | None = None
 
 
 async def _role_for(session: AsyncSession, actor_id: str, portfolio_id: str | None) -> str | None:
@@ -210,13 +211,19 @@ async def enforce_as(
                 rationale=rationale,
                 correlation_id=correlation_id,
                 framework_ref=framework_ref_for(tool).to_dict(),
+                policy_sha256=config.policy_sha256,
             ),
         )
         # Audit-before-act: the TOOL_INVOKE row is durable even if the
         # handler later fails or its transaction is rolled back.
         await session.commit()
         return GateOutcome(
-            decision=decision, actor=actor, tenant_id=tenant_id, role=role, envelope=None
+            decision=decision,
+            actor=actor,
+            tenant_id=tenant_id,
+            role=role,
+            envelope=None,
+            policy_sha256=config.policy_sha256,
         )
 
     if isinstance(decision, (RequireHumanApproval, RequireDualHumanApproval)):
@@ -224,6 +231,7 @@ async def enforce_as(
             "requires_human_approval": True,
             "requires_two_approvers": isinstance(decision, RequireDualHumanApproval),
             "policy_violation": decision.clause.to_payload(),
+            "policy_sha256": config.policy_sha256,
             "op": {
                 "tool": tool,
                 "tier": tier.value,
@@ -253,6 +261,7 @@ async def enforce_as(
                 rationale=rationale,
                 correlation_id=correlation_id,
                 framework_ref=framework_ref_for(tool).to_dict(),
+                policy_sha256=config.policy_sha256,
             ),
         )
         await session.commit()
@@ -262,12 +271,14 @@ async def enforce_as(
             tenant_id=tenant_id,
             role=role,
             envelope=envelope,
+            policy_sha256=config.policy_sha256,
         )
 
     # Deny.
     assert isinstance(decision, Deny)
     envelope = {
         "policy_violation": decision.clause.to_payload(),
+        "policy_sha256": config.policy_sha256,
         "op": {"tool": tool, "tier": tier.value, "portfolio_id": portfolio_id},
     }
     await _add_chained(
@@ -288,6 +299,7 @@ async def enforce_as(
             rationale=rationale,
             correlation_id=correlation_id,
             framework_ref=framework_ref_for(tool).to_dict(),
+            policy_sha256=config.policy_sha256,
         ),
     )
     # Commit before raising: the caller's session is discarded on error, and
@@ -322,6 +334,7 @@ async def record_tool_allow(
             result=result,
             correlation_id=correlation_id,
             framework_ref=framework_ref_for(tool).to_dict(),
+            policy_sha256=getattr(outcome, "policy_sha256", None),
         ),
     )
 
@@ -359,6 +372,7 @@ async def record_tool_fail(
             },
             correlation_id=correlation_id,
             framework_ref=framework_ref_for(tool).to_dict(),
+            policy_sha256=getattr(outcome, "policy_sha256", None),
         ),
     )
 

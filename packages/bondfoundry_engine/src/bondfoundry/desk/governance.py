@@ -132,6 +132,7 @@ def check_policy(
         ),
         "framework_ref": framework_ref_for(tool).to_dict(),
         "policy_source": source,
+        "policy_sha256": config.policy_sha256,
         "note": (
             "Dry run: no audit row, approval envelope or session-aggregate ledger update. "
             "The live gate also aggregates notional across a session to close split-trade bypasses."
