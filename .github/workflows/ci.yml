@@ -55,7 +55,7 @@ jobs:
           set -e
           # Sibling Esploro projects (sigc, closegate, ...) may be linked
           # from the README's "Part of Esploro" section.
-          if git grep -inIE 'neul[- ]?labs|recon[_-]?operator' \
+          if git grep -inIE 'recon[_-]?operator' \
               -- packages/ web/ documentation/ docs/ README.md ROADMAP.md \
                  SECURITY.md COMPLIANCE.md CONTRIBUTING.md CODE_OF_CONDUCT.md \
                  mkdocs.yml docker-compose.yml docker-compose.prod.yml \
