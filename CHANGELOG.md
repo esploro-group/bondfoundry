@@ -25,6 +25,9 @@ Notable changes to BondFoundry. The format follows
 
 ### Fixed
 
+- The credit-risk-analyst skill's frontmatter now parses as YAML, and the plugin check
+  loads every skill and command frontmatter with `yaml.safe_load`
+  ([#150](https://github.com/esploro-group/bondfoundry/issues/150)).
 - FIX acceptor (`bondfoundry_fix/order_router.py`): orders now reach the governed
   `create_trade` tool. The router posted plain JSON to `/tools/call`, which the engine
   does not serve, and treated an unrecognised 200 as accepted. It now speaks MCP
