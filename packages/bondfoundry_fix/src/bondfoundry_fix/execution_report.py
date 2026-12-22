@@ -27,6 +27,11 @@ def _ts() -> str:
     return datetime.now(UTC).strftime("%Y%m%d-%H:%M:%S.%f")[:-3]
 
 
+def _fix_decimal(value: Decimal) -> str:
+    """Format a Decimal as plain fixed-point digits without scientific notation."""
+    return format(value, "f")
+
+
 def build_execution_report(
     *,
     sender_comp_id: str,
@@ -54,14 +59,14 @@ def build_execution_report(
     msg.append_pair(FixField.ExecID, f"EX-{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}")
     msg.append_pair(FixField.Symbol, symbol)
     msg.append_pair(FixField.Side, FixSide.Buy if side.upper() == "BUY" else FixSide.Sell)
-    msg.append_pair(FixField.OrderQty, str(order_qty))
+    msg.append_pair(FixField.OrderQty, _fix_decimal(order_qty))
     if price is not None:
-        msg.append_pair(FixField.Price, str(price))
+        msg.append_pair(FixField.Price, _fix_decimal(price))
 
     if decision.pending:
         msg.append_pair(FixField.ExecType, FixExecType.PendingNew)
         msg.append_pair(FixField.OrdStatus, FixExecType.PendingNew)
-        msg.append_pair(FixField.LeavesQty, str(order_qty))
+        msg.append_pair(FixField.LeavesQty, _fix_decimal(order_qty))
         msg.append_pair(FixField.CumQty, "0")
         msg.append_pair(FixField.AvgPx, "0")
         approval_id = (decision.approval_envelope or {}).get("approval_id")
@@ -71,8 +76,8 @@ def build_execution_report(
         msg.append_pair(FixField.ExecType, FixExecType.Filled)
         msg.append_pair(FixField.OrdStatus, FixExecType.Filled)
         msg.append_pair(FixField.LeavesQty, "0")
-        msg.append_pair(FixField.CumQty, str(order_qty))
-        msg.append_pair(FixField.AvgPx, str(price or Decimal("0")))
+        msg.append_pair(FixField.CumQty, _fix_decimal(order_qty))
+        msg.append_pair(FixField.AvgPx, _fix_decimal(Decimal("0") if price is None else price))
         if decision.booked_trade_id:
             msg.append_pair(FixField.Text, f"booked trade_id={decision.booked_trade_id}")
     else:

@@ -104,3 +104,51 @@ def test_heartbeat_with_test_req_id():
     pairs = _fields(msg)
     assert pairs[FixField.MsgType] == "0"
     assert pairs[FixField.TestReqID] == "ABC"
+
+
+def test_execution_report_formats_exponent_decimals_plain():
+    filled_decision = RouterDecision(accepted=True, pending=False)
+    filled = build_execution_report(
+        sender_comp_id="B",
+        target_comp_id="A",
+        seq_num=2,
+        cl_ord_id="C1",
+        symbol="US912828XG55",
+        side="BUY",
+        order_qty=Decimal("1e6"),
+        price=Decimal("1E+2"),
+        decision=filled_decision,
+    )
+    filled_pairs = _fields(filled)
+    assert filled_pairs[FixField.OrderQty] == "1000000"
+    assert filled_pairs[FixField.Price] == "100"
+    assert filled_pairs[FixField.CumQty] == "1000000"
+    assert filled_pairs[FixField.AvgPx] == "100"
+    assert filled_pairs[FixField.LeavesQty] == "0"
+
+    pending_decision = RouterDecision(accepted=True, pending=True)
+    pending = build_execution_report(
+        sender_comp_id="B",
+        target_comp_id="A",
+        seq_num=3,
+        cl_ord_id="C2",
+        symbol="US912828XG55",
+        side="BUY",
+        order_qty=Decimal("1e6"),
+        price=Decimal("1E+2"),
+        decision=pending_decision,
+    )
+    pending_pairs = _fields(pending)
+    assert pending_pairs[FixField.LeavesQty] == "1000000"
+
+    decimal_tags = (
+        FixField.OrderQty,
+        FixField.Price,
+        FixField.LeavesQty,
+        FixField.CumQty,
+        FixField.AvgPx,
+    )
+    for pairs in (filled_pairs, pending_pairs):
+        for tag in decimal_tags:
+            assert "E" not in pairs[tag]
+            assert "e" not in pairs[tag]
