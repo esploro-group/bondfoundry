@@ -30,7 +30,7 @@ Notable changes to BondFoundry. The format follows
 
 ### Fixed
 
-- Desk `MarketInput` rejects zero-curve nodes that repeat a tenor, instead of silently using whichever node came first.
+- Desk `MarketInput` rejects zero-curve nodes that repeat a tenor, instead of silently using whichever node came first (#157).
 - The audit-chain hash construction is now documented exactly as implemented,
   `sha256(prev_hash + "|" + canonical_json(row_minus_hashes))` hashed as UTF-8,
   in the `chain.py` docstring and the FINOS audit docs; the previous
