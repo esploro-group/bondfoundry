@@ -130,6 +130,26 @@ async def test_audit_sink_failure_does_not_break_delivery():
     assert delivered is not None
 
 
+@pytest.mark.parametrize("bad_value", [0, -1, True])
+def test_invalid_max_pending_rejected(bad_value):
+    with pytest.raises(ValueError, match="max_pending must be a positive integer"):
+        A2APeer("s1", max_pending=bad_value)
+
+
+def test_router_register_rejects_invalid_max_pending_without_adding_peer():
+    router = A2ARouter()
+    with pytest.raises(ValueError, match="max_pending must be a positive integer"):
+        router.register(session_id="bad", tenant_id="acme", max_pending=0)
+    assert list(router.peers_in_tenant("acme")) == []
+
+
+async def test_inbox_max_pending_one_raises_on_second_deliver():
+    peer = A2APeer(session_id="s1", max_pending=1)
+    await peer.deliver(_dummy(peer.session_id, "m1"))
+    with pytest.raises(A2AProtocolError, match="inbox full"):
+        await peer.deliver(_dummy(peer.session_id, "m2"))
+
+
 def _dummy(recipient_id: str, request_id: str):
     from bondfoundry_agent.a2a.peer import A2AMessage
 

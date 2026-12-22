@@ -43,6 +43,8 @@ class A2APeer:
     """A bounded per-session inbox."""
 
     def __init__(self, session_id: str, *, max_pending: int = 128) -> None:
+        if isinstance(max_pending, bool) or not isinstance(max_pending, int) or max_pending <= 0:
+            raise ValueError(f"max_pending must be a positive integer, got {max_pending!r}")
         self.session_id = session_id
         self._queue: asyncio.Queue[A2AMessage] = asyncio.Queue(maxsize=max_pending)
 
