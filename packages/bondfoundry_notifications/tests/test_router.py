@@ -189,6 +189,7 @@ async def test_webhook_failure_recorded_but_does_not_raise():
 
 async def test_webhook_2xx_statuses_report_ok_and_non_2xx_report_failure():
     for status_code, expected_ok in ((202, True), (204, True), (400, False), (500, False)):
+
         def respond(request: httpx.Request, code: int = status_code) -> httpx.Response:
             return httpx.Response(code)
 
