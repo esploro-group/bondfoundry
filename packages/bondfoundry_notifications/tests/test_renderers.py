@@ -72,3 +72,14 @@ def test_kind_color_changes_with_severity():
     approval = build_slack_block_kit(_event(kind=NotificationKind.APPROVAL_REQUESTED))
     violation = build_slack_block_kit(_event(kind=NotificationKind.POLICY_VIOLATION))
     assert approval["attachments"][0]["color"] != violation["attachments"][0]["color"]
+
+
+def test_single_string_risks_addressed_not_split_into_letters():
+    ev = _event(framework_ref={"risks_addressed": "AIR-SEC-24"})
+    slack_fields = build_slack_block_kit(ev)["attachments"][0]["blocks"][2]["fields"]
+    aigf_field = next(f for f in slack_fields if f["text"].startswith("*AIGF*\n"))
+    assert aigf_field["text"] == "*AIGF*\nAIR-SEC-24"
+
+    teams_facts = build_teams_adaptive_card(ev)["attachments"][0]["content"]["body"][2]["facts"]
+    teams_aigf = next(f for f in teams_facts if f["title"] == "AIGF risks")
+    assert teams_aigf["value"] == "AIR-SEC-24"

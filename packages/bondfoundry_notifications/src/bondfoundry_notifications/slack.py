@@ -28,8 +28,10 @@ def build_slack_block_kit(event: NotificationEvent) -> dict:
         fields.append({"type": "mrkdwn", "text": f"*Notional*\n${event.notional_usd:,.0f}"})
     if event.approval_id:
         fields.append({"type": "mrkdwn", "text": f"*Approval*\n`{event.approval_id}`"})
-    if event.framework_ref.get("risks_addressed"):
-        risks = ", ".join(event.framework_ref["risks_addressed"][:5])
+    raw_risks = event.framework_ref.get("risks_addressed")
+    if raw_risks:
+        items = [raw_risks] if isinstance(raw_risks, str) else list(raw_risks)
+        risks = ", ".join(str(item) for item in items[:5])
         fields.append({"type": "mrkdwn", "text": f"*AIGF*\n{risks}"})
 
     blocks: list[dict] = [
