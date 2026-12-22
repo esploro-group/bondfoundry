@@ -137,6 +137,8 @@ Notable changes to BondFoundry. The format follows
 - `SessionAggregateLedger.reset()` raises `ValueError` instead of clearing every actor's
   ledger when given only an actor or only a portfolio
   ([#137](https://github.com/esploro-group/bondfoundry/issues/137)).
+- Validate non-negative integer inputs in add_business_days 
+  ([#176] (https://github.com/esploro-group/bondfoundry/issues/176))
 
 ### Security
 

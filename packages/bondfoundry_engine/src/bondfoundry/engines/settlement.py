@@ -279,8 +279,8 @@ def add_business_days(start: date, days: int, calendar: SettlementCalendar) -> d
 
     A ``datetime`` ``start`` is treated as its calendar day, and the result is a plain ``date``.
     """
-    if days < 0:
-        raise ValueError("days must be zero or more")
+    if isinstance(days, bool) or not isinstance(days,int) or days < 0:
+        raise ValueError(f"days must be a non-negative integer, got {days!r}")
     current = _as_date(start)
     added = 0
     while added < days:
