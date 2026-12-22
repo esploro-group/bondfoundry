@@ -393,6 +393,7 @@ def _quantlib_price(terms: BondTerms, market: MarketInput, valuation_date: date)
             coupon_rate=terms.coupon_pct / 100,
             face_value=Decimal("100"),
             coupon_frequency=12 // _FREQ_MONTHS[terms.frequency],
+            zero_compounding="annual",
             yield_curve_points=pts,
             as_of=valuation_date,
         )

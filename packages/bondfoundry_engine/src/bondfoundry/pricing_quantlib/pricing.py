@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 from datetime import date
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from .conventions import convention_for_currency
 
@@ -52,8 +52,12 @@ class QuantLibBondPricingEngine:
         yield_curve_points: list[tuple[Decimal, Decimal]],  # (term_years, rate)
         as_of: date,
         sector: str | None = None,
+        zero_compounding: Literal["continuous", "annual"] = "continuous",
     ) -> dict[str, Any]:
         """Return ``{clean, dirty, accrued, ytm}`` priced via QuantLib.
+
+        ``zero_compounding`` describes the input zero quotes, not the coupon
+        frequency or the compounding used to report yield to maturity.
 
         Raises ``RuntimeError`` if QuantLib isn't installed. Callers
         check ``is_available`` before dispatching to this backend.
@@ -98,7 +102,14 @@ class QuantLibBondPricingEngine:
             dates.append(dt)
             rates.append(float(rate))
         curve_day_count = _resolve_day_count(ql, conv.discount_day_count.value)
-        zero_curve = ql.ZeroCurve(dates, rates, curve_day_count, calendar)
+        if zero_compounding == "annual":
+            zero_curve = ql.ZeroCurve(
+                dates, rates, curve_day_count, calendar, ql.Linear(), ql.Compounded, ql.Annual
+            )
+        elif zero_compounding == "continuous":
+            zero_curve = ql.ZeroCurve(dates, rates, curve_day_count, calendar)
+        else:
+            raise ValueError(f"unsupported zero compounding: {zero_compounding!r}")
         ts_handle = ql.YieldTermStructureHandle(zero_curve)
         bond.setPricingEngine(ql.DiscountingBondEngine(ts_handle))
 

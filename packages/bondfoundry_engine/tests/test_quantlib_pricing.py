@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import math
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
+from typing import Any
 
 import pytest
 from bondfoundry.pricing_quantlib import QuantLibBondPricingEngine
@@ -82,3 +85,73 @@ def test_usd_treasury_discounting_keeps_actual_time_to_payment() -> None:
     risk = QuantLibBondRiskEngine()
     assert risk.dv01(**bond) == expected_dv01
     assert risk.key_rate_durations(**bond)[Decimal(1)] == expected_dv01
+
+
+def test_zero_quote_compounding_at_node(monkeypatch: pytest.MonkeyPatch) -> None:
+    ql = pytest.importorskip("QuantLib")
+    curves = []
+    zero_curve = ql.ZeroCurve
+
+    def capture_curve(*args: Any, **kwargs: Any) -> Any:
+        curve = zero_curve(*args, **kwargs)
+        curves.append(curve)
+        return curve
+
+    monkeypatch.setattr(ql, "ZeroCurve", capture_curve)
+    engine = QuantLibBondPricingEngine()
+    bond = {
+        "currency": "USD",
+        "issue_date": date(2023, 11, 15),
+        "maturity_date": date(2033, 11, 15),
+        "coupon_rate": Decimal("0.0425"),
+        "face_value": Decimal(100),
+        "coupon_frequency": 2,
+        "yield_curve_points": [(Decimal(t), Decimal("0.04")) for t in (1, 10)],
+        "as_of": date(2024, 12, 16),
+    }
+    engine.price_bond(**bond)
+    engine.price_bond(**bond, zero_compounding="annual")
+    continuous, annual = curves
+    node = annual.maxDate()
+    t = annual.dayCounter().yearFraction(annual.referenceDate(), node)
+    assert continuous.discount(node) == pytest.approx(math.exp(-0.04 * t), abs=1e-12)
+    assert annual.discount(node) == pytest.approx(1.04 ** (-t), abs=1e-12)
+
+
+@pytest.mark.parametrize("zero_control", [False, True], ids=["demo", "zero"])
+def test_desk_zero_curve_cross_check(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], zero_control: bool
+) -> None:
+    from bondfoundry.desk.cli import main
+
+    curves = Path(__file__).resolve().parents[3] / "examples/data/demo_curves.csv"
+    if zero_control:
+        curves = tmp_path / "zeros.csv"
+        curves.write_text(
+            "date,currency,term,rate,maturity_date\n"
+            "2024-12-16,USD,1,0,2025-12-16\n"
+            "2024-12-16,USD,10,0,2034-12-16\n"
+        )
+    main(
+        [
+            "price",
+            "--coupon",
+            "4.25",
+            "--maturity",
+            "2033-11-15",
+            "--curves",
+            str(curves),
+            "--valuation-date",
+            "2024-12-16",
+            "--quantlib",
+            "--json",
+        ]
+    )
+    price = json.loads(capsys.readouterr().out)["price"]
+    check = price["quantlib"]
+    assert check["accrued_interest"] == price["accrued_interest"]
+    # Allow 0.001 per 100 for off-node pricing differences on the demo;
+    # without discounting the displayed prices should match exactly.
+    tolerance = Decimal(0) if zero_control else Decimal("0.001")
+    for key in ("clean_price", "dirty_price"):
+        assert abs(Decimal(check[key]) - Decimal(price[key])) <= tolerance
