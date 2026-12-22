@@ -309,7 +309,12 @@ class CashflowEngine:
 
         Returns:
             Coupon amount per period
+
+        Raises:
+            ValueError: If ``instrument`` is not a floating rate note.
         """
+        if getattr(instrument, "instrument_type", None) != InstrumentType.FLOATING:
+            raise ValueError("calculate_frn_coupon needs a floating rate note")
         return self._calculate_coupon_amount(instrument, reference_rate)
 
     def _find_surrounding_coupon_dates(

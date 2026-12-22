@@ -112,6 +112,76 @@ class TestCashflowEngine:
 
         assert amount == Decimal("3.0")
 
+    def test_calculate_frn_coupon_quarterly(self):
+        """Test quarterly FRN coupon with reference rate and spread."""
+        frn = Instrument(
+            id=1,
+            isin="US000000FRN1",
+            issuer="Test",
+            currency="USD",
+            coupon=Decimal("0"),
+            frequency=CouponFrequency.QUARTERLY,
+            day_count=DayCountConvention.ACT_360,
+            issue_date=date(2024, 1, 1),
+            maturity_date=date(2027, 1, 1),
+            face_value=Decimal("100"),
+            instrument_type=InstrumentType.FLOATING,
+            reference_rate=ReferenceRate.SOFR,
+            spread_bps=Decimal("50"),
+        )
+        engine = CashflowEngine()
+
+        assert engine.calculate_frn_coupon(frn, Decimal("0.05")) == Decimal("1.3750")
+        assert engine.calculate_frn_coupon(frn, Decimal("0")) == Decimal("0.1250")
+
+    def test_calculate_frn_coupon_without_spread(self):
+        """Test FRN coupon when spread_bps is None."""
+        frn = Instrument(
+            id=1,
+            isin="US000000FRN2",
+            issuer="Test",
+            currency="USD",
+            coupon=Decimal("0"),
+            frequency=CouponFrequency.QUARTERLY,
+            day_count=DayCountConvention.ACT_360,
+            issue_date=date(2024, 1, 1),
+            maturity_date=date(2027, 1, 1),
+            face_value=Decimal("100"),
+            instrument_type=InstrumentType.FLOATING,
+            reference_rate=ReferenceRate.SOFR,
+            spread_bps=None,
+        )
+        engine = CashflowEngine()
+
+        assert engine.calculate_frn_coupon(frn, Decimal("0.05")) == Decimal("1.2500")
+
+    def test_calculate_frn_coupon_semiannual(self):
+        """Test semi-annual FRN coupon halves payments per year."""
+        frn = Instrument(
+            id=1,
+            isin="US000000FRN3",
+            issuer="Test",
+            currency="USD",
+            coupon=Decimal("0"),
+            frequency=CouponFrequency.SEMIANNUAL,
+            day_count=DayCountConvention.ACT_360,
+            issue_date=date(2024, 1, 1),
+            maturity_date=date(2027, 1, 1),
+            face_value=Decimal("100"),
+            instrument_type=InstrumentType.FLOATING,
+            reference_rate=ReferenceRate.SOFR,
+            spread_bps=Decimal("50"),
+        )
+        engine = CashflowEngine()
+
+        assert engine.calculate_frn_coupon(frn, Decimal("0.05")) == Decimal("2.7500")
+
+    def test_calculate_frn_coupon_rejects_fixed_bond(self, sample_bond):
+        """Test calculate_frn_coupon rejects non-floating instruments."""
+        engine = CashflowEngine()
+        with pytest.raises(ValueError, match="calculate_frn_coupon needs a floating rate note"):
+            engine.calculate_frn_coupon(sample_bond, Decimal("0.09"))
+
     def test_principal_at_maturity(self, sample_bond):
         """Test principal cashflow is at maturity."""
         engine = CashflowEngine()
