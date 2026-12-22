@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from bondfoundry_eval.coverage import coverage_for, coverage_meets_threshold
 from bondfoundry_eval.harness import EvalCase, EvalResult
 
@@ -94,3 +95,29 @@ def test_to_dict_shape() -> None:
     assert d["overall_pass_rate"] == 1.0
     assert "AIR-OP-4" in d["by_risk"]
     assert "AIR-DET-21" in d["by_control"]
+
+
+def _case_ref(ref: dict) -> EvalCase:
+    return EvalCase(id="c1", dimension="policy", prompt="x", framework_ref=ref)
+
+
+def test_string_risks_and_controls_each_count_as_one_id() -> None:
+    r = coverage_for(
+        [_result(_case_ref({"risks_addressed": "AIR-SEC-24", "controls": "AIR-DET-21"}))]
+    )
+    assert set(r.by_risk) == {"AIR-SEC-24"}
+    assert r.by_risk["AIR-SEC-24"].passed == 1
+    assert set(r.by_control) == {"AIR-DET-21"}
+    assert r.by_control["AIR-DET-21"].passed == 1
+
+
+@pytest.mark.parametrize(
+    ("ref", "field"),
+    [
+        ({"risks_addressed": 24}, "risks_addressed"),
+        ({"controls": ["AIR-DET-21", 21]}, "controls"),
+    ],
+)
+def test_malformed_risks_or_controls_raise_clear_error(ref: dict, field: str) -> None:
+    with pytest.raises(ValueError, match=rf"{field} must be a string or a list of strings"):
+        coverage_for([_result(_case_ref(ref))])

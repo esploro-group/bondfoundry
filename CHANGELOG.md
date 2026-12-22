@@ -36,6 +36,10 @@ Notable changes to BondFoundry. The format follows
 
 ### Fixed
 
+- Eval coverage reporter treats a string `risks_addressed` or `controls` in a case's
+  `framework_ref` as a one-item list instead of splitting it into single characters, and
+  raises a clear `ValueError` naming the case and field when either value is not a string
+  or a list of strings ([#202](https://github.com/esploro-group/bondfoundry/issues/202)).
 - Eval policy scorer rejects empty, whitespace-only, and non-string `deny` reasons with
   `"deny must be a non-empty string"` instead of matching unconditionally or raising
   `AttributeError` ([#200](https://github.com/esploro-group/bondfoundry/issues/200)).

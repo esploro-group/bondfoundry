@@ -8,7 +8,7 @@ threshold (default 85%) OR any individual risk has zero passing cases.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:  # pragma: no cover
     from .harness import EvalResult
@@ -70,13 +70,32 @@ class CoverageReport:
         }
 
 
+def _string_list(value: Any, field: str, case_id: str) -> list[str]:
+    """Normalise a framework_ref id field to a list of strings.
+
+    A single string is a one-item list, never an iterable of characters.
+    Missing or empty values mean no ids. Anything else is malformed and
+    raises instead of being counted.
+    """
+    if value is None or value == "":
+        return []
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, list) and all(isinstance(item, str) for item in value):
+        return list(value)
+    raise ValueError(
+        f"case {case_id!r}: framework_ref.{field} must be a string or a list of strings, "
+        f"got {type(value).__name__}"
+    )
+
+
 def coverage_for(results: list[EvalResult]) -> CoverageReport:
     """Aggregate a coverage report from an EvalRun's results."""
     report = CoverageReport()
     for result in results:
         ref = result.case.framework_ref or {}
-        risks = list(ref.get("risks_addressed") or [])
-        controls = list(ref.get("controls") or [])
+        risks = _string_list(ref.get("risks_addressed"), "risks_addressed", result.case.id)
+        controls = _string_list(ref.get("controls"), "controls", result.case.id)
         if not risks and not controls:
             report.unmapped_cases.append(result.case.id)
             continue
