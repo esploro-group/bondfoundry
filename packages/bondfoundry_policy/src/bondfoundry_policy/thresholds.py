@@ -140,7 +140,14 @@ class SessionAggregateLedger:
         The gate calls this for every T2 contribution. When the running
         total in the window crosses ``threshold_usd`` the gate routes
         to HITL — even if the single-call notional was below.
+
+        Raises ``ValueError`` (without storing anything) when ``notional_usd``
+        is negative, NaN, or infinite.
         """
+        if not notional_usd.is_finite() or notional_usd < 0:
+            raise ValueError(
+                f"notional_usd must be a finite number zero or more, got {notional_usd!r}"
+            )
         key = LedgerKey(actor_id=actor_id, portfolio_id=portfolio_id)
         if isinstance(self.store, AtomicLedgerStore):
             running = self.store.add_and_sum(key, notional_usd, self.window_seconds)

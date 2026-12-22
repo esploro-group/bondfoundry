@@ -189,3 +189,34 @@ def test_set_default_ledger_replaces_the_module_ledger() -> None:
         assert thresholds.default_ledger() is replacement
     finally:
         thresholds.set_default_ledger(original)
+
+
+@pytest.mark.parametrize(
+    "bad_notional",
+    [
+        Decimal("-900000"),
+        Decimal("-0.01"),
+        Decimal("NaN"),
+        Decimal("Infinity"),
+        Decimal("-Infinity"),
+    ],
+)
+def test_contribute_and_check_rejects_negative_and_non_finite_notionals(
+    bad_notional: Decimal,
+) -> None:
+    ledger = SessionAggregateLedger(store=InMemoryLedgerStore(), window_seconds=60)
+    threshold = Decimal("1000000")
+    ledger.contribute_and_check(
+        actor_id="a",
+        portfolio_id="p",
+        notional_usd=Decimal("900000"),
+        threshold_usd=threshold,
+    )
+    with pytest.raises(ValueError, match="finite number zero or more"):
+        ledger.contribute_and_check(
+            actor_id="a",
+            portfolio_id="p",
+            notional_usd=bad_notional,
+            threshold_usd=threshold,
+        )
+    assert ledger.peek(actor_id="a", portfolio_id="p") == Decimal("900000")
