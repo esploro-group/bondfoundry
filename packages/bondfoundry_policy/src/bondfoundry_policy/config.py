@@ -90,6 +90,16 @@ class PolicyConfig:
         return self.llm_blocked_tools | per_pf
 
 
+def _tool_set(value: object, where: str) -> frozenset[str]:
+    if value is None:
+        return frozenset()
+    if isinstance(value, str):
+        return frozenset({value})
+    if isinstance(value, list) and all(isinstance(item, str) for item in value):
+        return frozenset(value)
+    raise ValueError(f"policy.yaml: {where} must be a tool name or a list of tool names")
+
+
 def load_policy_config(path: Path) -> PolicyConfig:
     """Load + parse ``config/policy.yaml``.
 
@@ -118,7 +128,7 @@ def load_policy_config(path: Path) -> PolicyConfig:
 
     materiality = Decimal(str(raw.get("materiality_usd", "1000000")))
     rationale = Decimal(str(raw.get("require_rationale_above_usd", "250000")))
-    blocked = frozenset(raw.get("llm_blocked_tools") or ())
+    blocked = _tool_set(raw.get("llm_blocked_tools"), "llm_blocked_tools")
 
     pf_section = raw.get("portfolios") or {}
     pf_materiality: dict[str, Decimal] = {}
@@ -130,7 +140,10 @@ def load_policy_config(path: Path) -> PolicyConfig:
         if "require_rationale_above_usd" in settings:
             pf_rationale[pf_id] = Decimal(str(settings["require_rationale_above_usd"]))
         if "llm_blocked_tools" in settings:
-            pf_blocked[pf_id] = frozenset(settings["llm_blocked_tools"])
+            pf_blocked[pf_id] = _tool_set(
+                settings["llm_blocked_tools"],
+                f"portfolios.{pf_id}.llm_blocked_tools",
+            )
 
     clauses = default_clauses()
     for reason_name, override in (raw.get("clauses") or {}).items():

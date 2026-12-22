@@ -83,3 +83,35 @@ def test_policy_sha256_tracks_file_bytes(policy_yaml: Path) -> None:
     policy_yaml.write_text("materiality_usd: 2000000\n", encoding="utf-8")
     updated = load_policy_config(policy_yaml)
     assert updated.policy_sha256 != cfg.policy_sha256
+
+
+def test_single_string_llm_blocked_tools_top_level_and_portfolio(tmp_path: Path) -> None:
+    f = tmp_path / "policy.yaml"
+    f.write_text(
+        """
+        llm_blocked_tools: create_trade
+        portfolios:
+          acme:credit:
+            llm_blocked_tools: cancel_trade
+        """,
+        encoding="utf-8",
+    )
+    cfg = load_policy_config(f)
+    assert cfg.llm_blocked_tools == frozenset({"create_trade"})
+    assert cfg.llm_blocked_for(None) == frozenset({"create_trade"})
+    assert cfg.llm_blocked_for("acme:credit") == frozenset({"create_trade", "cancel_trade"})
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "llm_blocked_tools: 42\n",
+        "llm_blocked_tools: [create_trade, 7]\n",
+        "portfolios:\n  acme:credit:\n    llm_blocked_tools: 42\n",
+    ],
+)
+def test_invalid_llm_blocked_tools_raises(tmp_path: Path, content: str) -> None:
+    f = tmp_path / "policy.yaml"
+    f.write_text(content, encoding="utf-8")
+    with pytest.raises(ValueError, match="must be a tool name or a list of tool names"):
+        load_policy_config(f)
