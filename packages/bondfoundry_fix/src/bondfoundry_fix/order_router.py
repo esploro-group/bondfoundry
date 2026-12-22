@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
@@ -80,12 +81,19 @@ def _reject(reason: str, *, decision: str | None = None, raw: Any = None) -> Rou
     )
 
 
+_FIX_DATE_RE = re.compile(r"(\d{8})(?:-\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?)?")
+
+
 def _fix_date_to_iso(value: str | None) -> str | None:
-    """``YYYYMMDD[-HH:MM:SS]`` (FIX UTCTimestamp / LocalMktDate) -> ``YYYY-MM-DD``."""
-    if not value or len(value) < 8:
+    """``YYYYMMDD[-HH:MM:SS[.sss]]`` (FIX UTCTimestamp / LocalMktDate) -> ``YYYY-MM-DD``."""
+    if not value:
         return None
+    match = _FIX_DATE_RE.fullmatch(value)
+    if match is None:
+        return None
+    ymd = match.group(1)
     try:
-        return date(int(value[0:4]), int(value[4:6]), int(value[6:8])).isoformat()
+        return date(int(ymd[0:4]), int(ymd[4:6]), int(ymd[6:8])).isoformat()
     except ValueError:
         return None
 
@@ -215,6 +223,11 @@ class OrderRouter:
         trade_date = _fix_date_to_iso(order.transact_time)
         if trade_date is None:
             return _reject(f"TransactTime (60) {order.transact_time!r} is not a FIX timestamp")
+        settle_date: str | None = None
+        if order.settl_date is not None:
+            settle_date = _fix_date_to_iso(order.settl_date)
+            if settle_date is None:
+                return _reject(f"SettlDate (64) {order.settl_date!r} is not a FIX date")
         args: dict[str, Any] = {
             "portfolio_id": session.portfolio_id,
             "isin": order.isin,
@@ -224,7 +237,6 @@ class OrderRouter:
             "trade_date": trade_date,
             "rationale": rationale or f"FIX order {order.cl_ord_id} from {session.sender_comp_id}",
         }
-        settle_date = _fix_date_to_iso(order.settl_date)
         if settle_date is not None:
             args["settle_date"] = settle_date
         headers = {"X-Actor-Id": session.fix_actor_id, "X-Tenant-Id": session.tenant_id}

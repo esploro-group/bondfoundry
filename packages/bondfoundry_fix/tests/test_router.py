@@ -9,7 +9,7 @@ runs the real agent FastAPI app. Nothing mocks the HTTP layer.
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -17,7 +17,7 @@ from typing import Any
 import httpx
 import pytest
 from bondfoundry_fix.fields import ParsedNewOrder
-from bondfoundry_fix.order_router import OrderRouter, decision_from_tool_payload
+from bondfoundry_fix.order_router import OrderRouter, _fix_date_to_iso, decision_from_tool_payload
 from bondfoundry_fix.session_mapping import FixSession
 from mcp.client.streamable_http import streamable_http_client
 from mcp.server.fastmcp import FastMCP
@@ -132,6 +132,41 @@ async def test_router_rejects_market_order_without_price(governed_engine) -> Non
     )
     assert decision.accepted is False
     assert "price" in (decision.reject_reason or "").lower()
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("20250102", "2025-01-02"),
+        ("20250102-10:00:00", "2025-01-02"),
+        ("20250102-10:00:00.123", "2025-01-02"),
+        ("20250102junk", None),
+        ("2025010299", None),
+        ("2025-01-02", None),
+        ("20251301", None),
+        ("", None),
+    ],
+)
+def test_fix_date_to_iso_strict_format(raw: str, expected: str | None) -> None:
+    assert _fix_date_to_iso(raw) == expected
+
+
+async def test_router_rejects_invalid_settl_date(governed_engine) -> None:
+    order = replace(_order(), settl_date="20251301")
+    decision = await _router(governed_engine).route_new_order(order, session=_session())
+    assert decision.accepted is False
+    assert "SettlDate (64)" in (decision.reject_reason or "")
+    assert governed_engine.rows == []
+    assert governed_engine.audit == []
+
+
+async def test_router_rejects_malformed_transact_time(governed_engine) -> None:
+    order = replace(_order(), transact_time="20250102junk")
+    decision = await _router(governed_engine).route_new_order(order, session=_session())
+    assert decision.accepted is False
+    assert "TransactTime (60)" in (decision.reject_reason or "")
+    assert governed_engine.rows == []
+    assert governed_engine.audit == []
 
 
 MCP_TOKEN = "fix-router-mcp-token"
