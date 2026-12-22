@@ -334,3 +334,26 @@ class TestFix:
     def test_garbage_is_rejected_not_raised(self) -> None:
         res = fix.validate_new_order("hello world, not fix")
         assert res["valid"] is False
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [
+        ("notional", "abc"),
+        ("notional", "inf"),
+        ("notional", "nan"),
+        ("coupon_pct", "4,25"),
+        ("face_value", "nan"),
+    ],
+)
+def test_batch_risk_rows_names_the_bad_number(column: str, value: str) -> None:
+    good = {"isin": "GOOD", "coupon_pct": 4, "maturity_date": "2030-01-01"}
+    bad = {**good, "isin": "BAD", column: value}
+
+    bad_row, good_row = analytics.batch_risk_rows(
+        [bad, good], date(2025, 6, 2), flat_yield_pct=D("4")
+    )
+
+    assert bad_row["error"] == f"ValueError: {column} must be a finite number, got {value!r}"
+    assert good_row["error"] is None
+    assert good_row["market_value"] is not None

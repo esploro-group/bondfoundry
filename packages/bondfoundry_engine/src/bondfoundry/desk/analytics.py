@@ -37,7 +37,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from typing import Any, Literal
 
@@ -802,12 +802,23 @@ def _present(v: Any) -> bool:
         return True
 
 
+def _finite_decimal(column: str, value: Any) -> Decimal:
+    message = f"{column} must be a finite number, got {value!r}"
+    try:
+        number = Decimal(str(value))
+    except InvalidOperation as exc:
+        raise ValueError(message) from exc
+    if not number.is_finite():
+        raise ValueError(message)
+    return number
+
+
 def _row_terms(row: Mapping[str, Any]) -> tuple[BondTerms, Decimal]:
     clean: dict[str, Any] = {k: row[k] for k in POSITION_COLUMNS if k in row and _present(row[k])}
-    notional = Decimal(str(clean.pop("notional", "1000000")))
+    notional = _finite_decimal("notional", clean.pop("notional", "1000000"))
     for k in ("coupon_pct", "face_value"):
         if k in clean:
-            clean[k] = Decimal(str(clean[k]))
+            clean[k] = _finite_decimal(k, clean[k])
     return BondTerms.model_validate(clean), notional
 
 
