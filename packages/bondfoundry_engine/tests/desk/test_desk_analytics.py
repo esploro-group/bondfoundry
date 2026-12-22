@@ -164,6 +164,18 @@ class TestRisk:
         r = analytics.interpolate(CURVE, D("7.5"), VD)
         assert D(r["rate_pct"]) == pytest.approx(D("4.225"), abs=D("0.0001"))
 
+    def test_shift_ladder_defaults_and_rejects_empty_list(self) -> None:
+        default = analytics.shift_ladder(UST, CURVE, VD)["ladder"]
+        assert [row["shift_bp"] for row in default] == [-100, -50, -25, -10, 10, 25, 50, 100]
+        assert [
+            row["shift_bp"] for row in analytics.shift_ladder(UST, CURVE, VD, None)["ladder"]
+        ] == [-100, -50, -25, -10, 10, 25, 50, 100]
+        with pytest.raises(ValueError, match="shifts_bp must contain at least one shift"):
+            analytics.shift_ladder(UST, CURVE, VD, [])
+        assert [
+            row["shift_bp"] for row in analytics.shift_ladder(UST, CURVE, VD, [25])["ladder"]
+        ] == [25]
+
 
 class TestGovernance:
     @pytest.mark.parametrize(

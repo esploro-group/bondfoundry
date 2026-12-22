@@ -36,6 +36,7 @@ Notable changes to BondFoundry. The format follows
 ### Fixed
 
 - Desk `MarketInput` rejects zero-curve nodes that repeat a tenor, instead of silently using whichever node came first (#157).
+- Desk `shift_ladder` and the `run_shift_ladder` MCP tool reject an empty `shifts_bp` list instead of silently returning the default -100bp to +100bp ladder.
 - The audit-chain hash construction is now documented exactly as implemented,
   `sha256(prev_hash + "|" + canonical_json(row_minus_hashes))` hashed as UTF-8,
   in the `chain.py` docstring and the FINOS audit docs; the previous

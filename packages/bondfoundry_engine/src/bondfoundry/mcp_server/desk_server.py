@@ -355,7 +355,8 @@ def build_desk_app(
         flat_yield_pct: FlatYieldArg = None,
         par_curve: ParCurve | None = None,
         shifts_bp: Annotated[
-            list[int] | None, Field(description="Custom shifts in bp, e.g. [-200, -100, 100, 200].")
+            list[int] | None,
+            Field(min_length=1, description="Custom shifts in bp, e.g. [-200, -100, 100, 200]."),
         ] = None,
         notional: Notional = Decimal("1000000"),
     ) -> dict[str, Any]:

@@ -83,6 +83,15 @@ async def test_desk_bootstrap_and_price_from_par(desk) -> None:
     assert mixed.isError
 
 
+async def test_desk_shift_ladder_schema_requires_a_shift(desk) -> None:
+    async with create_connected_server_and_client_session(desk) as client:
+        tools = (await client.list_tools()).tools
+    tool = next(t for t in tools if t.name == "run_shift_ladder")
+    shifts_schema = tool.inputSchema["properties"]["shifts_bp"]
+    branches = shifts_schema.get("anyOf", [shifts_schema])
+    assert any(b.get("type") == "array" and b.get("minItems") == 1 for b in branches), shifts_schema
+
+
 async def test_desk_price_bond_structured_result(desk) -> None:
     async with create_connected_server_and_client_session(desk) as client:
         res = await client.call_tool(

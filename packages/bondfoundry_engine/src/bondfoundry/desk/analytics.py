@@ -742,7 +742,12 @@ def shift_ladder(
     v = _Valuer(_pricing_engine, build_instrument(terms, valuation_date), valuation_date, curve)
     pv0 = v.pv(curve)
     scale = notional / _REF_FACE
-    shifts = shifts_bp or [-100, -50, -25, -10, 10, 25, 50, 100]
+    if shifts_bp is None:
+        shifts = [-100, -50, -25, -10, 10, 25, 50, 100]
+    elif not shifts_bp:
+        raise ValueError("shifts_bp must contain at least one shift")
+    else:
+        shifts = shifts_bp
     ladder = [
         {
             "shift_bp": bp,
