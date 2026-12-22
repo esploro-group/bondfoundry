@@ -133,20 +133,26 @@ Governed server (what `docker compose up` runs as `engine-mcp` on port 8001):
 export DATABASE_URL=postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/bondfoundry
 uv run alembic -c packages/bondfoundry_engine/alembic.ini upgrade head
 uv run bondfoundry-seed --demo-book
+export BONDFOUNDRY_MCP_AUTH_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 uv run bondfoundry-mcp --mode governed --host 127.0.0.1 --port 8001
 
 claude mcp add --transport http bondfoundry http://127.0.0.1:8001/mcp \
+  -H "Authorization: Bearer $BONDFOUNDRY_MCP_AUTH_TOKEN" \
   -H "X-Actor-Id: human:you" -H "X-Tenant-Id: demo"
 ```
 
 Each HTTP request names its caller with `X-Actor-Id` (`human:<id>`, `llm:<id>` or
 `engine:<id>`) and `X-Tenant-Id`. The policy gate decides by actor kind and portfolio
-role, and the audit log records the actor. The transport does not authenticate these
-headers itself: run the governed server on loopback or a private network behind the
-BondFoundry agent (which signs users in) or an authenticating proxy. With
-`BONDFOUNDRY_ENV=dev` and no header, requests fall back to the demo actor. HTTP mode is not
-for shared use until [#1](https://github.com/esploro-group/bondfoundry/issues/1) adds
-authentication; a single user should prefer stdio, below.
+role, and the audit log records the actor. With `BONDFOUNDRY_MCP_AUTH_TOKEN` set, every
+path except `/healthz` needs `Authorization: Bearer <token>` before those headers are
+read (the agent service and the FIX gateway send it when the variable is set). The
+server will not listen on a non-loopback address without a token unless
+`BONDFOUNDRY_ENV=dev`. The token authenticates the calling service, which is trusted to
+name the actor, so keep the server on loopback or a private network either way. Without
+a token, new `human:*` actors are not auto-provisioned, and requests with no
+`X-Actor-Id` are refused unless you opt in to the demo actor for local development with
+`BONDFOUNDRY_ENV=dev BONDFOUNDRY_MCP_DEV_DEMO_IDENTITY=true`. A single user should prefer
+stdio, below.
 
 The governed server also runs over stdio, taking its identity from the environment:
 

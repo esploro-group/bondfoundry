@@ -61,9 +61,30 @@ resolved tenant; a mismatch gets 403. With `header-trust`, the proxy
 cannot assert a tenant, so new people need the default tenant or an
 `actors` row created by an operator. See ADR 004.
 
-The engine MCP at `:8001` is intended for server-to-server use from
-the agent service only. Do not expose it to the internet without an
-authenticating proxy.
+### Governed MCP over HTTP
+
+The engine MCP at `:8001` is intended for server-to-server use from the
+agent service (and the FIX gateway). It reads the caller's identity from
+`X-Actor-Id` and `X-Tenant-Id`, so the transport itself must be
+authenticated:
+
+- Set `BONDFOUNDRY_MCP_AUTH_TOKEN` to a long random secret. Every path
+  except `/healthz` then needs `Authorization: Bearer <token>`, compared in
+  constant time, before the identity headers are read; anything else gets
+  401. The agent service and the FIX gateway send the token when the same
+  variable is set in their environment.
+- `bondfoundry-mcp --mode governed` refuses to start on a non-loopback
+  address without a token unless `BONDFOUNDRY_ENV=dev`.
+- The token authenticates the calling *service*, which is then trusted to
+  assert the actor. Anyone holding it can act as any actor, so treat it like
+  a database password and rotate it by changing it on every service.
+- Without a token, new `human:*` actors are never auto-provisioned from
+  HTTP headers, and requests with no `X-Actor-Id` are refused unless the
+  dev-only opt-in `BONDFOUNDRY_MCP_DEV_DEMO_IDENTITY=true` is set.
+
+Do not expose the engine MCP to the internet even with a token; keep it on
+a private network. The stdio transport takes identity from the operator's
+own environment and is unaffected.
 
 ## Audit log integrity
 

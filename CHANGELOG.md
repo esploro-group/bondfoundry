@@ -146,6 +146,16 @@ Notable changes to BondFoundry. The format follows
   `DELETE /api/v1/reports/{id}` is removed: it deleted any tenant's report without a role
   check or an audit row. EOD, scenario and shift-ladder runs now record the portfolio's
   tenant on the report they write; before, they failed on the `reports.tenant_id` column.
+- The governed MCP server's HTTP transport can now authenticate its callers
+  ([#1](https://github.com/esploro-group/bondfoundry/issues/1)). With
+  `BONDFOUNDRY_MCP_AUTH_TOKEN` set, every path except `/healthz` needs
+  `Authorization: Bearer <token>` (constant-time comparison) before `X-Actor-Id` and
+  `X-Tenant-Id` are read; the agent service and the FIX gateway send the token when it is
+  set. `bondfoundry-mcp --mode governed` refuses to listen on a non-loopback address without
+  a token unless `BONDFOUNDRY_ENV=dev`. The `human:demo-user` fallback for requests with
+  no identity headers now needs an explicit `BONDFOUNDRY_MCP_DEV_DEMO_IDENTITY=true` (dev
+  only), and an unauthenticated HTTP transport no longer auto-provisions `human:*` actors.
+  The stdio transport is unchanged.
 
 ## [0.3.0] - Unreleased (not yet tagged)
 

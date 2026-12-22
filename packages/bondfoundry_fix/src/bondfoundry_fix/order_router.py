@@ -4,7 +4,9 @@ The router is the FIX equivalent of the agent loop. It books orders by
 calling the governed engine's ``create_trade`` tool over MCP streamable
 HTTP (the server's ``/mcp`` endpoint, JSON-RPC ``initialize`` then
 ``tools/call``), with the FIX session's identity in the two headers the
-server trusts: ``X-Actor-Id`` and ``X-Tenant-Id``.
+server reads: ``X-Actor-Id`` and ``X-Tenant-Id``. When
+``BONDFOUNDRY_MCP_AUTH_TOKEN`` is set, the MCP call also carries
+``Authorization: Bearer <token>`` (the approvals call to the agent does not).
 
 ``create_trade`` answers in one of three shapes, which map to a
 :class:`RouterDecision`:
@@ -26,6 +28,7 @@ and replays the original tool call as the approving human.
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
@@ -158,12 +161,16 @@ class OrderRouter:
         timeout: float = 30.0,
         http_client_factory: HttpClientFactory | None = None,
         envelope_secret: str | None = None,
+        mcp_auth_token: str | None = None,
     ) -> None:
         self._mcp_url = mcp_url.rstrip("/")
         self._approvals_url = approvals_url.rstrip("/")
         self._timeout = timeout
         self._client_factory = http_client_factory or self._default_client
         self._envelope_secret = envelope_secret
+        if mcp_auth_token is None:
+            mcp_auth_token = os.environ.get("BONDFOUNDRY_MCP_AUTH_TOKEN", "")
+        self._mcp_auth_token = mcp_auth_token.strip() or None
 
     def _default_client(self, headers: dict[str, str]) -> httpx.AsyncClient:
         return httpx.AsyncClient(headers=headers, timeout=self._timeout)
@@ -174,6 +181,9 @@ class OrderRouter:
     async def _call_tool(
         self, name: str, arguments: dict[str, Any], *, headers: dict[str, str]
     ) -> CallToolResult:
+        if self._mcp_auth_token:
+            # Only the engine MCP call carries the engine's bearer token.
+            headers = {**headers, "Authorization": f"Bearer {self._mcp_auth_token}"}
         with anyio.fail_after(self._timeout):
             async with (
                 self._client_factory(headers) as http,

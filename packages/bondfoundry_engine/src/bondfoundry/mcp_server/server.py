@@ -3,7 +3,9 @@
 Exposes the policy-gated tool surface (see ``tool_docs.py``) and the
 ``bondfoundry://`` resources over streamable HTTP at ``/mcp`` (or stdio). The agent service calls this server with two transport-
 bound headers: ``X-Actor-Id`` and ``X-Tenant-Id``. Identity cannot
-travel in the payload — the LLM cannot impersonate.
+travel in the payload — the LLM cannot impersonate. When
+``BONDFOUNDRY_MCP_AUTH_TOKEN`` is set, callers must also present
+``Authorization: Bearer <token>`` before those headers are read.
 """
 
 from __future__ import annotations
@@ -71,7 +73,10 @@ async def _healthz(_request: Request) -> JSONResponse:
 
 
 def build_http_app(mcp: FastMCP) -> Starlette:
-    """Streamable-HTTP ASGI app with identity middleware and ``/healthz``.
+    """Streamable-HTTP ASGI app with auth + identity middleware and ``/healthz``.
+
+    ``/healthz`` is always public. Every other path needs the bearer token
+    when ``BONDFOUNDRY_MCP_AUTH_TOKEN`` is set (see :mod:`.auth`).
 
     ``FastMCP.run("streamable-http")`` builds a fresh Starlette app on every
     call, so middleware must be installed on the app we actually serve.

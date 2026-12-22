@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 from collections.abc import Awaitable, Callable
 from contextlib import AsyncExitStack
 from typing import Any
@@ -36,6 +37,20 @@ class _PooledSession:
         self.exit_stack: AsyncExitStack | None = None
         self.session: ClientSession | None = None
         self.lock = asyncio.Lock()
+
+
+def engine_mcp_headers(actor_id: str, tenant_id: str) -> dict[str, str]:
+    """Headers for a call to the governed engine MCP server.
+
+    Identity travels in ``X-Actor-Id`` / ``X-Tenant-Id``. When
+    ``BONDFOUNDRY_MCP_AUTH_TOKEN`` is set, the shared bearer token that
+    authenticates this service to the engine is added as well.
+    """
+    headers = {"X-Actor-Id": actor_id, "X-Tenant-Id": tenant_id}
+    token = os.environ.get("BONDFOUNDRY_MCP_AUTH_TOKEN", "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    return headers
 
 
 _pool: dict[tuple[str, str, str], _PooledSession] = {}
@@ -75,10 +90,7 @@ async def _get_or_create(url: str, actor_id: str, tenant_id: str) -> _PooledSess
             read, write, _close = await stack.enter_async_context(
                 streamablehttp_client(
                     url,
-                    headers={
-                        "X-Actor-Id": actor_id,
-                        "X-Tenant-Id": tenant_id,
-                    },
+                    headers=engine_mcp_headers(actor_id, tenant_id),
                 )
             )
             session = await stack.enter_async_context(ClientSession(read, write))

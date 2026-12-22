@@ -26,6 +26,32 @@ from collections.abc import Sequence
 
 from .. import __version__ as _engine_version
 
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def _check_http_bind(host: str, environment: str, token: str | None) -> None:
+    """Refuse an unauthenticated governed HTTP listener on a non-loopback host.
+
+    Without ``BONDFOUNDRY_MCP_AUTH_TOKEN`` the transport trusts the
+    ``X-Actor-Id`` / ``X-Tenant-Id`` headers from anyone who can reach it.
+    That is only acceptable on loopback, or in local development.
+    """
+    if token or host in _LOOPBACK_HOSTS:
+        return
+    if environment == "dev":
+        logging.getLogger(__name__).warning(
+            "Governed MCP HTTP is listening on %s without BONDFOUNDRY_MCP_AUTH_TOKEN; "
+            "any client that can reach it can assert any actor. Development only.",
+            host,
+        )
+        return
+    sys.exit(
+        f"bondfoundry-mcp: refusing to serve the governed MCP server on {host} without "
+        f"authentication (BONDFOUNDRY_ENV={environment}). Set BONDFOUNDRY_MCP_AUTH_TOKEN "
+        "to a shared secret (callers send it as 'Authorization: Bearer <token>'), "
+        "or bind to 127.0.0.1."
+    )
+
 
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
@@ -81,8 +107,19 @@ def _run_governed(transport: str, host: str | None, port: int | None) -> None:
     from bondfoundry.observability.instrumentation import instrument_httpx
 
     from ..config import get_settings
-    from .auth import actor_id_var, tenant_id_var
+    from .auth import (
+        actor_id_var,
+        configured_auth_token,
+        identity_authenticated_var,
+        tenant_id_var,
+    )
     from .server import build_app, build_http_app
+
+    if transport != "stdio":
+        # Fail before any setup work: no unauthenticated non-loopback listener.
+        _check_http_bind(
+            host or get_settings().api_host, get_settings().environment, configured_auth_token()
+        )
 
     init_tracing("bondfoundry-engine-mcp")
     instrument_httpx()
@@ -110,6 +147,8 @@ def _run_governed(transport: str, host: str | None, port: int | None) -> None:
         # Context set before anyio.run() is inherited by every request task.
         actor_id_var.set(actor)
         tenant_id_var.set(tenant)
+        # stdio identity comes from the operator's own environment.
+        identity_authenticated_var.set(True)
         mcp.run(transport="stdio")
         return
 

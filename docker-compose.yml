@@ -55,6 +55,10 @@ services:
     volumes:
       - ./config:/app/config:ro
 
+  # The governed MCP listens on 0.0.0.0 inside the network. Set
+  # BONDFOUNDRY_MCP_AUTH_TOKEN in .env to require a bearer token on it; the
+  # agent and fix-gateway read the same .env and send it. Outside
+  # BONDFOUNDRY_ENV=dev the server will not start without a token.
   engine-mcp:
     image: ghcr.io/esploro-group/bondfoundry-engine:${BONDFOUNDRY_TAG:-dev}
     command: ["bondfoundry-mcp", "--mode", "governed"]

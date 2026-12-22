@@ -31,6 +31,8 @@ The canonical list — see `.env.example` for copy-paste-ready defaults.
 | `BONDFOUNDRY_AUTH_BACKEND` | `header-trust` | `header-trust` / `oidc` |
 | `BONDFOUNDRY_SESSION_SECRET` | (required) | itsdangerous signing key |
 | `BONDFOUNDRY_DEMO_HUMAN_ACTOR` | `human:demo-user` | dev fallback identity |
+| `BONDFOUNDRY_MCP_AUTH_TOKEN` | unset | shared bearer token for the governed MCP over HTTP; when set, every path except `/healthz` needs `Authorization: Bearer <token>`. Required outside dev on a non-loopback bind. The agent and FIX gateway send it when set |
+| `BONDFOUNDRY_MCP_DEV_DEMO_IDENTITY` | unset | `true` lets governed MCP HTTP requests with no `X-Actor-Id` run as `BONDFOUNDRY_DEMO_HUMAN_ACTOR`; ignored unless `BONDFOUNDRY_ENV=dev` |
 | `BONDFOUNDRY_DEMO_TENANT` | `demo` | dev fallback tenant for `llm:` and `engine:` actors; never used for humans |
 | `BONDFOUNDRY_HEADER_TRUST_HEADER` | `x-actor-id` | header carrying actor id |
 | `BONDFOUNDRY_HEADER_TRUST_PREFIX` | `human:proxy` | prefix prepended to bare values |

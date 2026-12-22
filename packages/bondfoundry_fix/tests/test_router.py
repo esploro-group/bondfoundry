@@ -134,6 +134,33 @@ async def test_router_rejects_market_order_without_price(governed_engine) -> Non
     assert "price" in (decision.reject_reason or "").lower()
 
 
+MCP_TOKEN = "fix-router-mcp-token"
+
+
+@pytest.fixture
+def mcp_token(monkeypatch: pytest.MonkeyPatch) -> str:
+    monkeypatch.setenv("BONDFOUNDRY_MCP_AUTH_TOKEN", MCP_TOKEN)
+    return MCP_TOKEN
+
+
+async def test_router_sends_configured_token(mcp_token, governed_engine) -> None:
+    """With the token set on both sides, the router authenticates and books."""
+    decision = await _router(governed_engine).route_new_order(_order(), session=_session())
+    assert decision.decision == "Allow"
+    assert len(governed_engine.rows) == 1
+
+
+@pytest.mark.parametrize("token", ["", "wrong-token"])
+async def test_router_without_valid_token_is_refused(mcp_token, governed_engine, token) -> None:
+    decision = await _router(governed_engine, mcp_auth_token=token).route_new_order(
+        _order(), session=_session()
+    )
+    assert decision.accepted is False
+    assert "401" in (decision.reject_reason or "")
+    assert governed_engine.rows == []
+    assert governed_engine.audit == []
+
+
 async def test_router_rejects_unreachable_server() -> None:
     router = OrderRouter(mcp_url="http://127.0.0.1:1/mcp", timeout=10.0)
     decision = await router.route_new_order(_order(), session=_session())
