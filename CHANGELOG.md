@@ -38,6 +38,7 @@ Notable changes to BondFoundry. The format follows
 
 ### Fixed
 
+- `enrich_framework_ref` no longer adds cross-framework ids to the caller's `cross_refs` lists; it now returns a fully separate copy as documented ([#233](https://github.com/esploro-group/bondfoundry/issues/233)).
 - `A2APeer` rejects a zero or negative `max_pending` instead of creating an inbox with no size limit ([#227](https://github.com/esploro-group/bondfoundry/issues/227)).
 - `InstrumentCreate` rejects a `maturity_date` on or before `issue_date` ([#228](https://github.com/esploro-group/bondfoundry/issues/228)).
 - Notifications: Slack and Teams renderers treat a single-string `risks_addressed` as one entry instead of comma-separated letters ([#220](https://github.com/esploro-group/bondfoundry/issues/220)).
