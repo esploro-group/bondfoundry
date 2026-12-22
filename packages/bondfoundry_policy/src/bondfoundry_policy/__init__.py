@@ -43,7 +43,14 @@ from bondfoundry_policy.thresholds import (
     default_ledger,
     set_default_ledger,
 )
-from bondfoundry_policy.tiers import TOOL_TIER, Tier, role_satisfies_tier, tier_for_tool
+from bondfoundry_policy.tiers import (
+    TOOL_TIER,
+    Tier,
+    TierSource,
+    role_satisfies_tier,
+    tier_and_source_for_tool,
+    tier_for_tool,
+)
 
 __all__ = [
     "GENERIC_REF",
@@ -66,6 +73,7 @@ __all__ = [
     "RequireHumanApproval",
     "SessionAggregateLedger",
     "Tier",
+    "TierSource",
     "all_mitigations",
     "all_risks",
     "default_ledger",
@@ -76,6 +84,7 @@ __all__ = [
     "role_satisfies_tier",
     "set_default_ledger",
     "sign_envelope",
+    "tier_and_source_for_tool",
     "tier_for_tool",
     "uncovered_tools",
     "verify_envelope",

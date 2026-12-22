@@ -11,7 +11,8 @@ USD-base sibling's materiality threshold.
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass, field
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -22,6 +23,13 @@ from bondfoundry_policy.clauses import (
     PolicyClause,
     PolicyReason,
     default_clauses,
+)
+from bondfoundry_policy.tiers import (
+    Tier,
+    TierSource,
+    tier_and_source_for_tool,
+    tier_for_tool,
+    validate_tool_tiers,
 )
 
 
@@ -36,7 +44,31 @@ class PolicyConfig:
     portfolio_rationale_overrides: dict[str, Decimal] = field(default_factory=dict)
     portfolio_llm_blocked_tools: dict[str, frozenset[str]] = field(default_factory=dict)
     clauses: dict[PolicyReason, PolicyClause] = field(default_factory=default_clauses)
+    tool_tiers: dict[str, Tier] = field(default_factory=dict)
     policy_sha256: str | None = None
+
+    def register_tools(self, tools: Mapping[str, Tier | str]) -> PolicyConfig:
+        """Return a new PolicyConfig with ``tools`` added to its per-config registry.
+
+        Rejects lowering any built-in tool's tier and rejects registering the same
+        config tool twice with different tiers.
+        """
+        validated = validate_tool_tiers(tools)
+        for tool_name, tier in validated.items():
+            if tool_name in self.tool_tiers and self.tool_tiers[tool_name] is not tier:
+                raise ValueError(
+                    f"tool {tool_name!r} is already registered in PolicyConfig as "
+                    f"{self.tool_tiers[tool_name].value}; cannot re-register as {tier.value}"
+                )
+        return replace(self, tool_tiers={**self.tool_tiers, **validated})
+
+    def tier_for(self, tool: str) -> Tier:
+        """Return the tier for ``tool`` from this config or built-in defaults."""
+        return tier_for_tool(tool, config_tiers=self.tool_tiers)
+
+    def tier_and_source_for(self, tool: str) -> tuple[Tier, TierSource]:
+        """Return ``(tier, source)`` for ``tool`` from this config or built-in defaults."""
+        return tier_and_source_for_tool(tool, config_tiers=self.tool_tiers)
 
     def effective_materiality(self, portfolio_id: str | None) -> Decimal:
         """Per-portfolio materiality override → global default."""
@@ -113,6 +145,11 @@ def load_policy_config(path: Path) -> PolicyConfig:
         source = override.get("rule_source") or f"policy.yaml#/clauses/{reason.value}"
         clauses[reason] = PolicyClause(reason=reason, rule_text=text, rule_source=source)
 
+    raw_tool_tiers = raw.get("tool_tiers")
+    if raw_tool_tiers is not None and not isinstance(raw_tool_tiers, Mapping):
+        raise ValueError("policy.yaml: tool_tiers must be a mapping of tool_name -> tier")
+    tool_tiers = validate_tool_tiers(raw_tool_tiers or {})
+
     return PolicyConfig(
         materiality_usd=materiality,
         require_rationale_above_usd=rationale,
@@ -121,6 +158,7 @@ def load_policy_config(path: Path) -> PolicyConfig:
         portfolio_rationale_overrides=pf_rationale,
         portfolio_llm_blocked_tools=pf_blocked,
         clauses=clauses,
+        tool_tiers=tool_tiers,
         policy_sha256=policy_sha256,
     )
 

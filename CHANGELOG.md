@@ -7,6 +7,7 @@ Notable changes to BondFoundry. The format follows
 
 ### Added
 
+- Per-`PolicyConfig` pluggable tool-tier registry (`tool_tiers:` in `policy.yaml`, `PolicyConfig.register_tools()`, `PolicyConfig.tier_for()`, `OpContext.from_config()`), fail-closed validation against lowering built-in tiers or conflicting duplicate registrations, and `tier_source` (`"built-in"` | `"config"`) on every gate `Decision` ([#146](https://github.com/esploro-group/bondfoundry/issues/146)).
 - Built-in pricing conventions documentation (`documentation/concepts/pricing-conventions.md`),
   added to the Concepts navigation in `mkdocs.yml` and linked from
   `documentation/for-engineers/quantlib-parity.md`, detailing settlement, curves, day-count
@@ -37,6 +38,9 @@ Notable changes to BondFoundry. The format follows
 
 - `SessionMapping` (and so `load_sessions`) rejects a sessions list that maps the same
   `(SenderCompID, TargetCompID)` pair twice, instead of silently keeping the last entry.
+- `bondfoundry_finos.mapping.render_markdown([])` now renders zero status counts and an empty
+  table instead of falling back to the full `MAPPING`; only `None` (or omitting `rows`) uses
+  `MAPPING` (#190).
 - `load_sessions` treats an empty sessions file as no sessions instead of raising
   `AttributeError`, and a session entry missing a required key raises `ValueError`
   naming the key and the file instead of a bare `KeyError` (#192).

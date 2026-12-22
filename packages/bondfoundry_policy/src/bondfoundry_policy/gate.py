@@ -44,7 +44,7 @@ from decimal import Decimal
 from bondfoundry_policy.clauses import PolicyClause, PolicyReason
 from bondfoundry_policy.config import PolicyConfig
 from bondfoundry_policy.thresholds import SessionAggregateLedger
-from bondfoundry_policy.tiers import Tier, role_satisfies_tier
+from bondfoundry_policy.tiers import TOOL_TIER, Tier, TierSource, role_satisfies_tier
 
 # Actor-kind constants — accept strings so the gate is decoupled from the
 # engine's own ActorKind enum.
@@ -62,6 +62,8 @@ _ENGINE = "engine"
 class Allow:
     """Gate allows the action; caller proceeds with the mutation."""
 
+    tier_source: TierSource | None = None
+
 
 @dataclass(frozen=True)
 class RequireHumanApproval:
@@ -72,6 +74,7 @@ class RequireHumanApproval:
     """
 
     clause: PolicyClause
+    tier_source: TierSource | None = None
 
 
 @dataclass(frozen=True)
@@ -79,6 +82,7 @@ class RequireDualHumanApproval:
     """Gate routes to dual-HITL; two distinct human approvers required."""
 
     clause: PolicyClause
+    tier_source: TierSource | None = None
 
 
 @dataclass(frozen=True)
@@ -86,6 +90,7 @@ class Deny:
     """Gate blocks outright; caller writes POLICY_VIOLATION + raises."""
 
     clause: PolicyClause
+    tier_source: TierSource | None = None
 
 
 Decision = Allow | RequireHumanApproval | RequireDualHumanApproval | Deny
@@ -110,6 +115,28 @@ class OpContext:
     portfolio_id: str | None = None
     notional_usd: Decimal | None = None
     is_destructive: bool = False
+    tier_source: TierSource | None = None
+
+    @classmethod
+    def from_config(
+        cls,
+        *,
+        tool: str,
+        config: PolicyConfig,
+        portfolio_id: str | None = None,
+        notional_usd: Decimal | None = None,
+        is_destructive: bool = False,
+    ) -> OpContext:
+        """Build an OpContext by resolving ``tool`` against ``config`` (fails closed)."""
+        tier, source = config.tier_and_source_for(tool)
+        return cls(
+            tool=tool,
+            tier=tier,
+            portfolio_id=portfolio_id,
+            notional_usd=notional_usd,
+            is_destructive=is_destructive,
+            tier_source=source,
+        )
 
 
 @dataclass(frozen=True)
@@ -144,23 +171,32 @@ def evaluate(
     """
 
     clauses = config.clauses
+    if op.tool in config.tool_tiers:
+        effective_tier = config.tool_tiers[op.tool]
+        tier_source: TierSource | None = "config"
+    elif op.tool in TOOL_TIER:
+        effective_tier = op.tier
+        tier_source = "built-in"
+    else:
+        effective_tier = op.tier
+        tier_source = op.tier_source
 
     # T0 — read-only always allowed once auth has resolved the actor.
-    if op.tier is Tier.T0:
-        return Allow()
+    if effective_tier is Tier.T0:
+        return Allow(tier_source=tier_source)
 
     # Tools blocked from LLM authorship (per-portfolio + global merged).
     if actor.kind == _LLM and op.tool in config.llm_blocked_for(op.portfolio_id):
-        return Deny(clauses[PolicyReason.LLM_BLOCKED_TOOL])
+        return Deny(clauses[PolicyReason.LLM_BLOCKED_TOOL], tier_source=tier_source)
 
     # Role check applies to every non-T0 tier.
-    if not role_satisfies_tier(actor.role_for_portfolio, op.tier):
-        return Deny(clauses[PolicyReason.INSUFFICIENT_ROLE])
+    if not role_satisfies_tier(actor.role_for_portfolio, effective_tier):
+        return Deny(clauses[PolicyReason.INSUFFICIENT_ROLE], tier_source=tier_source)
 
-    if op.tier is Tier.T1:
-        return Allow()
+    if effective_tier is Tier.T1:
+        return Allow(tier_source=tier_source)
 
-    if op.tier is Tier.T2:
+    if effective_tier is Tier.T2:
         threshold = config.effective_materiality(op.portfolio_id)
         notional = op.notional_usd or Decimal("0")
 
@@ -176,18 +212,22 @@ def evaluate(
                 threshold_usd=threshold,
             )
             if over_aggregate and actor.kind != _HUMAN:
-                return RequireHumanApproval(clauses[PolicyReason.MATERIALITY_OVER_THRESHOLD])
+                return RequireHumanApproval(
+                    clauses[PolicyReason.MATERIALITY_OVER_THRESHOLD], tier_source=tier_source
+                )
             # A human splitting an above-materiality order into small calls
             # still owes the rationale the whole order would have needed.
             if over_aggregate and not (rationale and rationale.strip()):
-                return Deny(clauses[PolicyReason.MISSING_RATIONALE])
+                return Deny(clauses[PolicyReason.MISSING_RATIONALE], tier_source=tier_source)
 
         # LLM + engine cannot auto-confirm above materiality.
         if actor.kind != _HUMAN and notional > threshold:
-            return RequireHumanApproval(clauses[PolicyReason.MATERIALITY_OVER_THRESHOLD])
+            return RequireHumanApproval(
+                clauses[PolicyReason.MATERIALITY_OVER_THRESHOLD], tier_source=tier_source
+            )
         # Humans crossing materiality need a recorded rationale.
         if actor.kind == _HUMAN and notional > threshold and not (rationale and rationale.strip()):
-            return Deny(clauses[PolicyReason.MISSING_RATIONALE])
+            return Deny(clauses[PolicyReason.MISSING_RATIONALE], tier_source=tier_source)
         # Humans whose action is above the rationale threshold (lower than
         # materiality) also need a rationale, even when no HITL fires.
         rationale_threshold = config.effective_rationale_threshold(op.portfolio_id)
@@ -196,20 +236,22 @@ def evaluate(
             and notional > rationale_threshold
             and not (rationale and rationale.strip())
         ):
-            return Deny(clauses[PolicyReason.MISSING_RATIONALE])
-        return Allow()
+            return Deny(clauses[PolicyReason.MISSING_RATIONALE], tier_source=tier_source)
+        return Allow(tier_source=tier_source)
 
-    if op.tier is Tier.T3:
+    if effective_tier is Tier.T3:
         # Destructive ops: only human:manager actors, with rationale,
         # via dual-HITL. LLM and engine are denied outright.
         if actor.kind != _HUMAN:
-            return Deny(clauses[PolicyReason.DESTRUCTIVE_REQUIRES_HUMAN])
+            return Deny(clauses[PolicyReason.DESTRUCTIVE_REQUIRES_HUMAN], tier_source=tier_source)
         if not (rationale and rationale.strip()):
-            return Deny(clauses[PolicyReason.MISSING_RATIONALE])
-        return RequireDualHumanApproval(clauses[PolicyReason.DESTRUCTIVE_REQUIRES_DUAL_HITL])
+            return Deny(clauses[PolicyReason.MISSING_RATIONALE], tier_source=tier_source)
+        return RequireDualHumanApproval(
+            clauses[PolicyReason.DESTRUCTIVE_REQUIRES_DUAL_HITL], tier_source=tier_source
+        )
 
     # Unknown tier — fail closed.
-    return Deny(clauses[PolicyReason.INSUFFICIENT_ROLE])
+    return Deny(clauses[PolicyReason.INSUFFICIENT_ROLE], tier_source=tier_source)
 
 
 __all__ = [
