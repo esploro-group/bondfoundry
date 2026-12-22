@@ -723,9 +723,9 @@ class MockCurveProvider(BaseCurveProvider):
         slope: Decimal | None = None,
         tenors: list[Decimal] | None = None,
     ) -> None:
-        self.base_rate = base_rate or self.DEFAULT_BASE_RATE
-        self.slope = slope or self.DEFAULT_SLOPE
-        self.tenors = tenors or self.DEFAULT_TENORS
+        self.base_rate = self.DEFAULT_BASE_RATE if base_rate is None else base_rate
+        self.slope = self.DEFAULT_SLOPE if slope is None else slope
+        self.tenors = list(self.DEFAULT_TENORS) if tenors is None else tenors
 
     async def get_curve(self, curve_date: date, currency: str) -> YieldCurve | None:
         """Generate a mock yield curve for any date/currency."""

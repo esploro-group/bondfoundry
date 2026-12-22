@@ -96,6 +96,33 @@ class TestMockCurveProvider:
 
         assert steeper.slope == Decimal("0.003")
 
+    @pytest.mark.asyncio
+    async def test_zero_base_rate_and_slope_are_preserved(self):
+        """Zero base_rate/slope are kept instead of falling back to defaults."""
+        provider = MockCurveProvider(
+            base_rate=Decimal("0"),
+            slope=Decimal("0"),
+            tenors=[Decimal("0.25"), Decimal("1"), Decimal("5"), Decimal("10")],
+        )
+        assert provider.base_rate == Decimal("0")
+        assert provider.slope == Decimal("0")
+
+        curve = await provider.get_curve(date(2025, 1, 2), "USD")
+        assert curve is not None
+        assert all(point.rate == Decimal("0") for point in curve.points)
+
+        shifted = MockCurveProvider().with_parallel_shift(Decimal("-300"))
+        assert shifted.base_rate == Decimal("0")
+
+        flattened = MockCurveProvider().with_steepening(-MockCurveProvider.DEFAULT_SLOPE)
+        assert flattened.slope == Decimal("0")
+
+        default_provider = MockCurveProvider()
+        assert default_provider.base_rate == MockCurveProvider.DEFAULT_BASE_RATE
+        assert default_provider.slope == MockCurveProvider.DEFAULT_SLOPE
+        assert default_provider.tenors == MockCurveProvider.DEFAULT_TENORS
+        assert default_provider.tenors is not MockCurveProvider.DEFAULT_TENORS
+
 
 class TestStaticCSVCurveProvider:
     """Test StaticCSVCurveProvider."""
