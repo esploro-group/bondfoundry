@@ -1,6 +1,7 @@
 {
   "name": "bondfoundry",
   "displayName": "BondFoundry",
+  "icon": "./.claude-plugin/icon.png",
   "description": "Price bonds, measure rate and credit risk, and dry-run a fixed-income desk's policy gate before a trade, through the BondFoundry MCP server. Skills for a bond quant analyst, a credit risk analyst and an MNPI compliance reviewer.",
   "author": {
     "name": "Esploro Group"

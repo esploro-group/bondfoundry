@@ -7,6 +7,8 @@ Notable changes to BondFoundry. The format follows
 
 ### Added
 
+- Added a plugin icon for Claude Code and Codex using the existing BondFoundry logo
+  ([#116](https://github.com/esploro-group/bondfoundry/issues/116)).
 - Per-`PolicyConfig` pluggable tool-tier registry (`tool_tiers:` in `policy.yaml`, `PolicyConfig.register_tools()`, `PolicyConfig.tier_for()`, `OpContext.from_config()`), fail-closed validation against lowering built-in tiers or conflicting duplicate registrations, and `tier_source` (`"built-in"` | `"config"`) on every gate `Decision` ([#146](https://github.com/esploro-group/bondfoundry/issues/146)).
 - Built-in pricing conventions documentation (`documentation/concepts/pricing-conventions.md`),
   added to the Concepts navigation in `mkdocs.yml` and linked from
