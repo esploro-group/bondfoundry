@@ -145,7 +145,9 @@ def _decode(value: Any, *, tag: int | None = None) -> str:
         try:
             return value.decode("ascii")
         except UnicodeDecodeError as exc:
-            reason = f"tag {tag}: value is not ASCII" if tag is not None else "field value is not ASCII"
+            reason = (
+                f"tag {tag}: value is not ASCII" if tag is not None else "field value is not ASCII"
+            )
             raise FixValidationError(reason, ref_msg_type=FixMsgType.NewOrderSingle) from exc
     return str(value)
 
@@ -154,7 +156,8 @@ def _require(msg: simplefix.FixMessage, tag: int) -> str:
     val = msg.get(tag)
     if val is None or _decode(val, tag=tag) == "":
         raise FixValidationError(
-            f"missing required tag {tag}", ref_msg_type=_decode(msg.get(FixField.MsgType), tag=FixField.MsgType)
+            f"missing required tag {tag}",
+            ref_msg_type=_decode(msg.get(FixField.MsgType), tag=FixField.MsgType),
         )
     return _decode(val, tag=tag)
 
