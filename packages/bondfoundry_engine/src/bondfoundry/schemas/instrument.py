@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..models.instrument import (
     CouponFrequency,
@@ -73,6 +73,12 @@ class InstrumentCreate(InstrumentBase):
     )
 
     isin: str = Field(min_length=12, max_length=12, description="ISIN identifier")
+
+    @model_validator(mode="after")
+    def validate_date_order(self) -> "InstrumentCreate":
+        if self.maturity_date <= self.issue_date:
+            raise ValueError("maturity_date must be after issue_date")
+        return self
 
 
 class InstrumentUpdate(BaseModel):
