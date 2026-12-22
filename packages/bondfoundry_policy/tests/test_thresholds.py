@@ -193,7 +193,13 @@ def test_set_default_ledger_replaces_the_module_ledger() -> None:
 
 @pytest.mark.parametrize(
     "bad_notional",
-    [Decimal("-900000"), Decimal("-0.01"), Decimal("NaN"), Decimal("Infinity"), Decimal("-Infinity")],
+    [
+        Decimal("-900000"),
+        Decimal("-0.01"),
+        Decimal("NaN"),
+        Decimal("Infinity"),
+        Decimal("-Infinity"),
+    ],
 )
 def test_contribute_and_check_rejects_negative_and_non_finite_notionals(
     bad_notional: Decimal,
