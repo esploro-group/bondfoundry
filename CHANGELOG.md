@@ -38,6 +38,9 @@ Notable changes to BondFoundry. The format follows
 
 - The policy gate evaluates a built-in tool at no lower than its registered tier, even
   when the caller's `OpContext` names a lower one.
+- `bondfoundry_finos.mapping.render_markdown([])` now renders zero status counts and an empty
+  table instead of falling back to the full `MAPPING`; only `None` (or omitting `rows`) uses
+  `MAPPING` (#190).
 - `load_sessions` treats an empty sessions file as no sessions instead of raising
   `AttributeError`, and a session entry missing a required key raises `ValueError`
   naming the key and the file instead of a bare `KeyError` (#192).
