@@ -171,6 +171,11 @@ class TestRisk:
         r = analytics.interpolate(CURVE, D("7.5"), VD)
         assert D(r["rate_pct"]) == pytest.approx(D("4.225"), abs=D("0.0001"))
 
+    @pytest.mark.parametrize("tenor", ["0", "-1", "NaN", "Infinity"])
+    def test_interpolate_rejects_a_tenor_that_is_not_finite_and_positive(self, tenor: str) -> None:
+        with pytest.raises(ValueError, match="tenor_years must be finite and positive"):
+            analytics.interpolate(CURVE, D(tenor), VD)
+
     def test_shift_ladder_defaults_and_rejects_empty_list(self) -> None:
         default = analytics.shift_ladder(UST, CURVE, VD)["ladder"]
         assert [row["shift_bp"] for row in default] == [-100, -50, -25, -10, 10, 25, 50, 100]

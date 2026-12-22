@@ -777,6 +777,10 @@ def shift_ladder(
 
 def interpolate(market: MarketInput, tenor_years: Decimal, valuation_date: date) -> dict[str, Any]:
     """Linearly interpolated rate and annual-compounding discount factor at ``tenor_years``."""
+    # Same rule as CurveNode.tenor_years and the MCP tool's gt=0: a negative tenor gave a
+    # discount factor above 1, and NaN failed with a bare InvalidOperation.
+    if not tenor_years.is_finite() or tenor_years <= 0:
+        raise ValueError("tenor_years must be finite and positive")
     curve = build_curve(market, valuation_date)
     rate = curve.get_rate(tenor_years)
     return {

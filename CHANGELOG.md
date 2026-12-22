@@ -35,6 +35,7 @@ Notable changes to BondFoundry. The format follows
 
 ### Fixed
 
+- Desk `interpolate` raises `ValueError: tenor_years must be finite and positive` for a zero, negative, `NaN` or `Infinity` tenor, instead of returning a discount factor above 1 or failing with a bare `decimal.InvalidOperation` (#169).
 - Desk `shift_ladder` rejects boolean, fractional and duplicate entries in `shifts_bp` with a `ValueError`, and the `run_shift_ladder` MCP tool rejects JSON booleans and floats for that field (#170).
 - Interpret desk zero rates as annually compounded in the QuantLib cross-check. Direct adapter callers still default to continuous compounding (#164).
 - Desk batch rows with a non-numeric or `nan` `notional`, `coupon_pct` or `face_value` report which column and value were wrong, instead of pricing to `NaN` or failing with a bare `decimal.InvalidOperation` (#158).
