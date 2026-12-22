@@ -183,6 +183,20 @@ class TestRisk:
             row["shift_bp"] for row in analytics.shift_ladder(UST, CURVE, VD, [25])["ladder"]
         ] == [25]
 
+    def test_shift_ladder_rejects_bool_duplicate_and_fractional_shifts(self) -> None:
+        with pytest.raises(
+            ValueError, match=r"shifts_bp must contain distinct integers \(got True\)"
+        ):
+            analytics.shift_ladder(UST, CURVE, VD, [True])
+        with pytest.raises(
+            ValueError, match=r"shifts_bp must contain distinct integers \(25 appears twice\)"
+        ):
+            analytics.shift_ladder(UST, CURVE, VD, [25, 25])
+        with pytest.raises(
+            ValueError, match=r"shifts_bp must contain distinct integers \(got 10\.5\)"
+        ):
+            analytics.shift_ladder(UST, CURVE, VD, [10.5])
+
 
 class TestGovernance:
     @pytest.mark.parametrize(

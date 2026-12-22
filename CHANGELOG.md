@@ -35,6 +35,7 @@ Notable changes to BondFoundry. The format follows
 
 ### Fixed
 
+- Desk `shift_ladder` rejects boolean, fractional and duplicate entries in `shifts_bp` with a `ValueError`, and the `run_shift_ladder` MCP tool rejects JSON booleans and floats for that field (#170).
 - Interpret desk zero rates as annually compounded in the QuantLib cross-check. Direct adapter callers still default to continuous compounding (#164).
 - Desk batch rows with a non-numeric or `nan` `notional`, `coupon_pct` or `face_value` report which column and value were wrong, instead of pricing to `NaN` or failing with a bare `decimal.InvalidOperation` (#158).
 - Desk `yield_from_price` rejects a clean price that is zero, negative or not finite, instead of returning a meaningless yield or a bare `decimal.InvalidOperation` (#161).

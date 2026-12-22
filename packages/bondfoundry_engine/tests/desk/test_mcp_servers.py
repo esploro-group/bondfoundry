@@ -92,6 +92,14 @@ async def test_desk_shift_ladder_schema_requires_a_shift(desk) -> None:
     assert any(b.get("type") == "array" and b.get("minItems") == 1 for b in branches), shifts_schema
 
 
+async def test_desk_shift_ladder_rejects_bool_and_float_shifts(desk) -> None:
+    args = {"bond": BOND, "valuation_date": "2025-06-02", "flat_yield_pct": 4.4}
+    async with create_connected_server_and_client_session(desk) as client:
+        for shifts in ([True], [10.5], [25, 25]):
+            reply = await client.call_tool("run_shift_ladder", {**args, "shifts_bp": shifts})
+            assert reply.isError, shifts
+
+
 async def test_desk_price_bond_structured_result(desk) -> None:
     async with create_connected_server_and_client_session(desk) as client:
         res = await client.call_tool(

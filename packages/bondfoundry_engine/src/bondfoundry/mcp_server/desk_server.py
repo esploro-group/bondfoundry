@@ -28,7 +28,7 @@ from typing import Annotated, Any, Literal
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
-from pydantic import Field
+from pydantic import Field, StrictInt
 
 from .. import __version__
 from ..desk import analytics, fix, governance
@@ -355,7 +355,7 @@ def build_desk_app(
         flat_yield_pct: FlatYieldArg = None,
         par_curve: ParCurve | None = None,
         shifts_bp: Annotated[
-            list[int] | None,
+            list[StrictInt] | None,
             Field(min_length=1, description="Custom shifts in bp, e.g. [-200, -100, 100, 200]."),
         ] = None,
         notional: Notional = Decimal("1000000"),

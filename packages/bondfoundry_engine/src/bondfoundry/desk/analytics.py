@@ -35,6 +35,7 @@ Model notes (also surfaced in every result under ``model``):
 from __future__ import annotations
 
 import math
+import numbers
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
@@ -750,7 +751,14 @@ def shift_ladder(
     elif not shifts_bp:
         raise ValueError("shifts_bp must contain at least one shift")
     else:
-        shifts = shifts_bp
+        seen: set[int] = set()
+        for bp in shifts_bp:
+            if isinstance(bp, bool) or not isinstance(bp, numbers.Integral):
+                raise ValueError(f"shifts_bp must contain distinct integers (got {bp!r})")
+            if int(bp) in seen:
+                raise ValueError(f"shifts_bp must contain distinct integers ({bp} appears twice)")
+            seen.add(int(bp))
+        shifts = [int(bp) for bp in shifts_bp]
     ladder = [
         {
             "shift_bp": bp,
