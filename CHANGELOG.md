@@ -37,6 +37,12 @@ Notable changes to BondFoundry. The format follows
 
 - `SessionMapping` (and so `load_sessions`) rejects a sessions list that maps the same
   `(SenderCompID, TargetCompID)` pair twice, instead of silently keeping the last entry.
+- `load_sessions` treats an empty sessions file as no sessions instead of raising
+  `AttributeError`, and a session entry missing a required key raises `ValueError`
+  naming the key and the file instead of a bare `KeyError` (#192).
+- `bondfoundry_finos.badges.render_badge` now XML-escapes `label` and `value` before
+  inserting them into the SVG template (keeping width calculations based on the unescaped
+  text), so characters like `&`, `<`, and `>` produce well-formed SVGs (#189).
 - Eval latency scorer now decays smoothly from `0.5` at `max_ms` to `0.0` at `2 * max_ms` instead of jumping to `0.999` just over budget (#181).
 - Eval accuracy scorer matches expected tool names by exact bare or MCP-prefixed name (`.split("__")[-1] == required`) instead of `.endswith()`, so `check_policy` no longer satisfies `policy` (#182).
 - `convention_for_currency` upper-cases and strips `currency` and `sector` before lookup, so
