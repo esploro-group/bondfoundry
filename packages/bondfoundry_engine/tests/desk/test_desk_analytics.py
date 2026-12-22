@@ -302,6 +302,23 @@ class TestGovernance:
         by_kw = governance.aigf_lookup("audit")
         assert any(r["air_id"] == "AIR-DET-21" for r in by_kw["mapping"])
 
+    @pytest.mark.parametrize("query", ["AIR-SEC-2", "air-sec-2"])
+    def test_aigf_lookup_matches_id_queries_exactly(self, query: str) -> None:
+        result = governance.aigf_lookup(query)
+        assert [r["air_id"] for r in result["mapping"]] == ["AIR-SEC-2"]
+        assert result["ids"] == ["AIR-SEC-2"]
+
+    def test_aigf_lookup_returns_nothing_for_an_unknown_id(self) -> None:
+        result = governance.aigf_lookup("AIR-PREV-1")
+        assert result["mapping"] == []
+        assert result["ids"] == []
+        assert result["tools_tagged"] == []
+
+    @pytest.mark.parametrize("query", ["", "   "])
+    def test_aigf_lookup_rejects_empty_query(self, query: str) -> None:
+        with pytest.raises(ValueError, match="query must not be empty"):
+            governance.aigf_lookup(query)
+
     def test_verify_audit_chain_detects_tamper(self) -> None:
         rows = []
         prev = ZERO_HASH
