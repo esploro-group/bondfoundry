@@ -604,6 +604,23 @@ class TestBondRiskEngine:
 
         assert long_dv01 > short_dv01
 
+    def test_custom_shift_differs_from_parallel(self, sample_bond, flat_curve):
+        """Test a custom shift moving only one tenor differs from a parallel shift."""
+        engine = BondRiskEngine()
+        as_of = date(2024, 1, 15)
+        parallel = ScenarioShift(name="p", shift_type="parallel", magnitude=Decimal("100"))
+        custom = ScenarioShift(
+            name="c",
+            shift_type="custom",
+            magnitude=Decimal("100"),
+            term_structure={Decimal("5"): Decimal("100")},
+        )
+
+        parallel_pnl = engine.run_scenario(sample_bond, flat_curve, parallel, as_of)
+        custom_pnl = engine.run_scenario(sample_bond, flat_curve, custom, as_of)
+
+        assert custom_pnl != parallel_pnl
+
 
 class TestScenarioShifts:
     """Test various scenario shift types."""

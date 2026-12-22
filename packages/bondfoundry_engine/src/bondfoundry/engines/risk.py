@@ -537,8 +537,10 @@ class BondRiskEngine:
                 )
             return curve.model_copy(update={"points": shifted_points})
 
-        elif shift.shift_type == "custom" and shift.term_structure:
+        elif shift.shift_type == "custom":
             # Custom shift with term-specific adjustments
+            if shift.term_structure is None:
+                raise ValueError("custom scenario shift requires term_structure")
             shifted_points = []
             for p in curve.points:
                 custom_shift = shift.term_structure.get(p.term, Decimal("0"))

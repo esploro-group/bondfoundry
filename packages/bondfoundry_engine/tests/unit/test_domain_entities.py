@@ -266,3 +266,16 @@ class TestScenarioShift:
         assert shift.shift_type == "custom"
         assert shift.term_structure[Decimal("1")] == Decimal("25")
         assert shift.term_structure[Decimal("5")] == Decimal("75")
+
+    @pytest.mark.parametrize("term_structure", [None, {}])
+    def test_custom_shift_requires_non_empty_term_structure(self, term_structure):
+        """Test that custom shifts reject missing or empty term_structure."""
+        from pydantic import ValidationError
+
+        with pytest.raises(ValidationError, match="custom shift needs a non-empty term_structure"):
+            ScenarioShift(
+                name="Invalid Custom",
+                shift_type="custom",
+                magnitude=Decimal("100"),
+                term_structure=term_structure,
+            )

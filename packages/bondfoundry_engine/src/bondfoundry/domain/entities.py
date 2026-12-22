@@ -6,7 +6,7 @@ from enum import Enum
 from itertools import pairwise
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class CashflowType(str, Enum):
@@ -160,3 +160,9 @@ class ScenarioShift(BaseModel):
     shift_type: Literal["parallel", "twist", "butterfly", "custom"]
     magnitude: Decimal  # In basis points
     term_structure: dict[Decimal, Decimal] | None = None  # For custom shifts
+
+    @model_validator(mode="after")
+    def _require_term_structure_for_custom(self) -> "ScenarioShift":
+        if self.shift_type == "custom" and not self.term_structure:
+            raise ValueError("custom shift needs a non-empty term_structure")
+        return self
