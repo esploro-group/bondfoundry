@@ -245,6 +245,14 @@ class MarketInput(BaseModel):
             raise ValueError("provide exactly one of `curve`, `flat_yield_pct` or `par_curve`")
         if self.curve is not None and len(self.curve) == 0:
             raise ValueError("`curve` must contain at least one node")
+        if self.curve is not None:
+            seen: set[Decimal] = set()
+            for node in self.curve:
+                if node.tenor_years in seen:
+                    raise ValueError(
+                        f"curve nodes must have distinct tenors ({node.tenor_years} appears twice)"
+                    )
+                seen.add(node.tenor_years)
         return self
 
 

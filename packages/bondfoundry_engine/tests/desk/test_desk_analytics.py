@@ -103,6 +103,33 @@ class TestPricing:
         with pytest.raises(ValueError):
             MarketInput(flat_yield_pct=D("4"), curve=CURVE.curve)
 
+    def test_market_rejects_duplicate_curve_tenors(self) -> None:
+        with pytest.raises(ValueError, match=r"distinct tenors \(5 appears twice\)"):
+            MarketInput(
+                curve=[
+                    CurveNode(tenor_years=D("5"), rate_pct=D("4")),
+                    CurveNode(tenor_years=D("5"), rate_pct=D("6")),
+                ]
+            )
+        with pytest.raises(ValueError, match="distinct tenors"):
+            MarketInput(
+                curve=[
+                    CurveNode(tenor_years=D("5"), rate_pct=D("4")),
+                    CurveNode(tenor_years=D("5.0"), rate_pct=D("6")),
+                ]
+            )
+
+    def test_market_curve_order_does_not_change_interpolate(self) -> None:
+        nodes = [
+            CurveNode(tenor_years=D(t), rate_pct=D(r))
+            for t, r in [("2", "3.9"), ("5", "4.0"), ("10", "4.45")]
+        ]
+        forward = MarketInput(curve=nodes)
+        backward = MarketInput(curve=list(reversed(nodes)))
+        assert analytics.interpolate(forward, D("5"), VD) == analytics.interpolate(
+            backward, D("5"), VD
+        )
+
 
 class TestRisk:
     def test_krds_sum_to_dv01(self) -> None:
