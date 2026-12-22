@@ -138,21 +138,25 @@ class ParsedNewOrder:
     transact_time: str
 
 
-def _decode(value: Any) -> str:
+def _decode(value: Any, *, tag: int | None = None) -> str:
     if value is None:
         return ""
     if isinstance(value, bytes):
-        return value.decode("ascii")
+        try:
+            return value.decode("ascii")
+        except UnicodeDecodeError as exc:
+            reason = f"tag {tag}: value is not ASCII" if tag is not None else "field value is not ASCII"
+            raise FixValidationError(reason, ref_msg_type=FixMsgType.NewOrderSingle) from exc
     return str(value)
 
 
 def _require(msg: simplefix.FixMessage, tag: int) -> str:
     val = msg.get(tag)
-    if val is None or _decode(val) == "":
+    if val is None or _decode(val, tag=tag) == "":
         raise FixValidationError(
-            f"missing required tag {tag}", ref_msg_type=_decode(msg.get(FixField.MsgType))
+            f"missing required tag {tag}", ref_msg_type=_decode(msg.get(FixField.MsgType), tag=FixField.MsgType)
         )
-    return _decode(val)
+    return _decode(val, tag=tag)
 
 
 def _decimal(value: str, *, tag: int) -> Decimal:
@@ -219,7 +223,7 @@ def validate_new_order_single(msg: simplefix.FixMessage) -> ParsedNewOrder:
 
     price_raw = msg.get(FixField.Price)
     price = (
-        _amount(_decode(price_raw), tag=FixField.Price, allow_zero=True)
+        _amount(_decode(price_raw, tag=FixField.Price), tag=FixField.Price, allow_zero=True)
         if price_raw is not None
         else None
     )
@@ -239,9 +243,9 @@ def validate_new_order_single(msg: simplefix.FixMessage) -> ParsedNewOrder:
         quantity=_amount(_require(msg, FixField.OrderQty), tag=FixField.OrderQty, allow_zero=False),
         price=price,
         ord_type="MARKET" if ord_type_raw == FixOrdType.Market else "LIMIT",
-        time_in_force=_decode(msg.get(FixField.TimeInForce)) or None,
-        settl_date=_decode(msg.get(FixField.SettlDate)) or None,
-        account=_decode(msg.get(FixField.Account)) or None,
+        time_in_force=_decode(msg.get(FixField.TimeInForce), tag=FixField.TimeInForce) or None,
+        settl_date=_decode(msg.get(FixField.SettlDate), tag=FixField.SettlDate) or None,
+        account=_decode(msg.get(FixField.Account), tag=FixField.Account) or None,
         transact_time=_require(msg, FixField.TransactTime),
     )
 

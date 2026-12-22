@@ -95,3 +95,18 @@ def test_qty_must_be_positive_and_finite(qty: str):
 def test_price_must_be_finite_and_not_negative(price: str):
     with pytest.raises(FixValidationError, match="must be a finite number zero or more"):
         validate_new_order_single(_new_order(price=price))
+
+
+def test_non_ascii_account_rejected():
+    msg = _new_order()
+    msg.append_pair(FixField.Account, b"ACC\xe9")
+    with pytest.raises(FixValidationError, match="value is not ASCII") as exc_info:
+        validate_new_order_single(msg)
+    assert exc_info.value.ref_msg_type == FixMsgType.NewOrderSingle
+
+
+def test_non_ascii_cl_ord_id_rejected():
+    msg = _new_order(cl_ord_id=b"C-\xe9")
+    with pytest.raises(FixValidationError, match="tag 11: value is not ASCII") as exc_info:
+        validate_new_order_single(msg)
+    assert exc_info.value.ref_msg_type == FixMsgType.NewOrderSingle

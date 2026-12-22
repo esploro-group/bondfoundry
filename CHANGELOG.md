@@ -39,6 +39,7 @@ Notable changes to BondFoundry. The format follows
 ### Fixed
 
 - Added tests for the notification key loader (`_get_key`) error paths and the audit-to-notification `kind_for_event` mapping ([#212](https://github.com/esploro-group/bondfoundry/issues/212)).
+- FIX gateway: a NewOrderSingle with a non-ASCII byte in any field now gets a BusinessMessageReject (j) instead of closing the session with an unhandled UnicodeDecodeError ([#210](https://github.com/esploro-group/bondfoundry/issues/210)).
 - `BondPricingEngine.price_from_yield` rejects a yield at or below -100%, NaN or Infinity
   with a clear `ValueError` instead of a bare `decimal` error or a validation error on the
   result ([#205](https://github.com/esploro-group/bondfoundry/issues/205)).
