@@ -35,6 +35,7 @@ Notable changes to BondFoundry. The format follows
 
 ### Fixed
 
+- Settlement date helpers treat a `datetime` input as its calendar day, so holiday calendars are no longer skipped and `add_business_days` / `settlement_date` return a plain `date` (#175).
 - Desk `risk`, `scenario` and `shift_ladder` reject non-finite `notional` values (`NaN`, `Infinity`) with `ValueError: notional must be a finite number, got ...`, matching `batch_risk_rows` (#168).
 - Desk `interpolate` raises `ValueError: tenor_years must be finite and positive` for a zero, negative, `NaN` or `Infinity` tenor, instead of returning a discount factor above 1 or failing with a bare `decimal.InvalidOperation` (#169).
 - Desk `shift_ladder` rejects boolean, fractional and duplicate entries in `shifts_bp` with a `ValueError`, and the `run_shift_ladder` MCP tool rejects JSON booleans and floats for that field (#170).
