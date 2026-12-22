@@ -134,6 +134,11 @@ class BondPricingEngine:
         Returns:
             PricingResult with calculated prices
         """
+        if not yield_rate.is_finite():
+            raise ValueError("yield_rate must be finite")
+        if yield_rate <= Decimal("-1"):
+            raise ValueError("yield_rate must exceed -100%")
+
         if settlement_date is None:
             settlement_date = default_settlement_date(as_of, instrument.currency)
 

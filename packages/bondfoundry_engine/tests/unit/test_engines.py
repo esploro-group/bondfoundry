@@ -325,6 +325,40 @@ class TestBondPricingEngine:
         assert result.yield_to_maturity == yield_rate
         assert result.clean_price > Decimal("0")
 
+    @pytest.mark.parametrize(
+        ("yield_rate", "message"),
+        [
+            ("-1", "yield_rate must exceed -100%"),
+            ("-1.5", "yield_rate must exceed -100%"),
+            ("NaN", "yield_rate must be finite"),
+            ("Infinity", "yield_rate must be finite"),
+            ("-Infinity", "yield_rate must be finite"),
+        ],
+    )
+    def test_price_from_yield_rejects_invalid_yield(self, sample_bond, yield_rate, message):
+        engine = BondPricingEngine()
+        as_of = date(2024, 1, 15)
+
+        with pytest.raises(ValueError, match=message):
+            engine.price_from_yield(sample_bond, Decimal(yield_rate), as_of, settlement_date=as_of)
+
+    def test_price_from_yield_rejects_non_finite_yield_for_matured_bond(self, sample_bond):
+        engine = BondPricingEngine()
+        as_of = date(2028, 1, 1)
+
+        with pytest.raises(ValueError, match="yield_rate must be finite"):
+            engine.price_from_yield(sample_bond, Decimal("NaN"), as_of, settlement_date=as_of)
+
+    def test_price_from_yield_accepts_small_negative_yield(self, sample_bond):
+        engine = BondPricingEngine()
+        as_of = date(2024, 1, 15)
+
+        result = engine.price_from_yield(
+            sample_bond, Decimal("-0.005"), as_of, settlement_date=as_of
+        )
+
+        assert result.clean_price > Decimal("100")
+
     def test_ytm_calculation(self, sample_bond, flat_curve):
         """Test yield to maturity calculation."""
         engine = BondPricingEngine()
