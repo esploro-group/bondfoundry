@@ -58,13 +58,14 @@ def test_zero_days_and_negative_days() -> None:
     with pytest.raises(ValueError):
         add_business_days(saturday, -1, SettlementCalendar.SIFMA)
 
+
 @pytest.mark.parametrize("days", [1.5, float("nan"), True])
 def test_add_business_days_invalid(days):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="non-negative integer"):
         add_business_days(
-           date(2025, 1, 6),
-           days,
-           SettlementCalendar.SIFMA, 
+            date(2025, 1, 6),
+            days,
+            SettlementCalendar.SIFMA,
         )
 
 
