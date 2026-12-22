@@ -39,7 +39,7 @@ Notable changes to BondFoundry. The format follows
 ### Fixed
 
 - Tool allow-list (`AllowedToolSet.is_allowed`) matches exact tool names, or the bare name only under BondFoundry's own `mcp__bondfoundry__` prefix.
-- `verify_agent_chain` reports a missing database, table or hash as a failure, and opens the agent store read-only so it never creates a database file.
+- `verify_agent_chain` reports a missing database, table or hash as a failure, and opens the agent store read-only so it never creates a database file. A table without `prev_hash` / `row_hash` columns is reported as not hash-chained yet (`chained=False`, `status="not_chained"`) instead of as a failure. `bondfoundry-finos verify-chain` prints this as a separate line and exits zero for it; a missing agent store now fails when `--side` is given explicitly.
 - MCP schema validation enforces date formats (`as_of`, `trade_date`, `settle_date`) and rejects a zero `create_trade` quantity.
 - `enrich_framework_ref` no longer adds cross-framework ids to the caller's `cross_refs` lists; it now returns a fully separate copy as documented ([#233](https://github.com/esploro-group/bondfoundry/issues/233)).
 - `A2APeer` rejects a zero or negative `max_pending` instead of creating an inbox with no size limit ([#227](https://github.com/esploro-group/bondfoundry/issues/227)).

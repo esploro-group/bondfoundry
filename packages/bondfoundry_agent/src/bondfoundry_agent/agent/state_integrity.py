@@ -28,6 +28,17 @@ class AgentChainResult:
     ok: bool
     head_hash: str | None
     first_divergent_id: int | None = None
+    chained: bool = True
+    """False when the table exists but has no ``prev_hash`` / ``row_hash``
+    columns yet. Such a table is not a failure (``ok`` is True) and its
+    rows are not checked."""
+
+    @property
+    def status(self) -> str:
+        """``"ok"``, ``"not_chained"`` or ``"failed"``."""
+        if not self.chained:
+            return "not_chained"
+        return "ok" if self.ok else "failed"
 
     def to_dict(self) -> dict:
         return {
@@ -36,6 +47,8 @@ class AgentChainResult:
             "ok": self.ok,
             "head_hash": self.head_hash,
             "first_divergent_id": self.first_divergent_id,
+            "chained": self.chained,
+            "status": self.status,
         }
 
 
@@ -85,9 +98,14 @@ def verify_agent_chain(db_path: Path) -> list[AgentChainResult]:
     """Walk every chained table in the agent.db; return per-table results.
 
     Fails closed: the database is opened read-only and never created, so a
-    missing file reports every table as not ok. A missing table (or one
-    without ``prev_hash`` / ``row_hash`` columns) reports not ok, and a row
-    with a missing hash is treated as the first divergent row.
+    missing file reports every table as not ok. A missing table reports
+    not ok, and in a table with hash columns a row with a missing hash is
+    treated as the first divergent row.
+
+    A table that exists but has neither ``prev_hash`` nor ``row_hash``
+    columns is not hash-chained yet: it is reported with ``chained=False``
+    (``status == "not_chained"``) and ``ok=True``, not as a failure. A
+    table with only one of the two columns reports not ok.
     """
     results: list[AgentChainResult] = []
     uri = f"{Path(db_path).resolve().as_uri()}?mode=ro"
@@ -101,6 +119,26 @@ def verify_agent_chain(db_path: Path) -> list[AgentChainResult]:
     cx.row_factory = sqlite3.Row
     try:
         for table, cols in _CHAINED_TABLES.items():
+            try:
+                present = {r["name"] for r in cx.execute(f"PRAGMA table_info({table})")}
+            except sqlite3.DatabaseError:
+                present = set()
+            if present and not present & {"prev_hash", "row_hash"}:
+                try:
+                    (count,) = cx.execute(f"SELECT COUNT(*) FROM {table}").fetchone()
+                except sqlite3.DatabaseError:
+                    results.append(AgentChainResult(table=table, rows=0, ok=False, head_hash=None))
+                    continue
+                results.append(
+                    AgentChainResult(
+                        table=table,
+                        rows=count,
+                        ok=True,
+                        head_hash=None,
+                        chained=False,
+                    )
+                )
+                continue
             try:
                 rows = cx.execute(
                     f"SELECT *, prev_hash AS _ph, row_hash AS _rh FROM {table} ORDER BY id"

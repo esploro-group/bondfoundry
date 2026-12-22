@@ -1,4 +1,5 @@
-"""verify_agent_chain fails closed on missing database, tables and hashes."""
+"""verify_agent_chain fails closed on missing database, tables and hashes,
+and reports tables without hash columns as not hash-chained yet."""
 
 from __future__ import annotations
 
@@ -59,13 +60,14 @@ def test_valid_chain_ok(tmp_path: Path) -> None:
     results = _by_table(db)
     assert all(r.ok for r in results.values())
     assert all(r.rows == 3 and r.head_hash for r in results.values())
+    assert all(r.chained and r.status == "ok" for r in results.values())
 
 
 def test_missing_database_not_ok_and_not_created(tmp_path: Path) -> None:
     db = tmp_path / "missing" / "agent.db"
     results = verify_agent_chain(db)
     assert [r.table for r in results] == list(_CHAINED_TABLES)
-    assert all(not r.ok for r in results)
+    assert all(not r.ok and r.status == "failed" for r in results)
     assert not db.exists()
 
     db2 = tmp_path / "agent.db"
@@ -85,13 +87,37 @@ def test_missing_table_not_ok(tmp_path: Path) -> None:
     assert not results["pending_approvals"].ok
 
 
-def test_table_without_hash_columns_not_ok(tmp_path: Path) -> None:
+def test_table_without_hash_columns_reported_not_chained(tmp_path: Path) -> None:
     db = tmp_path / "agent.db"
     cx = _connect(db)
     cx.execute("CREATE TABLE chat_messages (id INTEGER PRIMARY KEY, session_id TEXT)")
+    cx.execute("INSERT INTO chat_messages (id, session_id) VALUES (1, 's'), (2, 's')")
     cx.commit()
     cx.close()
-    assert not _by_table(db)["chat_messages"].ok
+    results = _by_table(db)
+    result = results["chat_messages"]
+    assert result.chained is False
+    assert result.status == "not_chained"
+    assert result.ok
+    assert result.rows == 2
+    assert result.head_hash is None
+    assert result.to_dict()["status"] == "not_chained"
+    assert result.to_dict()["chained"] is False
+    # Tables that are absent still fail.
+    assert results["agent_traces"].status == "failed"
+    assert results["agent_traces"].chained
+
+
+def test_table_with_one_hash_column_not_ok(tmp_path: Path) -> None:
+    db = tmp_path / "agent.db"
+    cx = _connect(db)
+    cx.execute("CREATE TABLE chat_messages (id INTEGER PRIMARY KEY, row_hash TEXT)")
+    cx.commit()
+    cx.close()
+    result = _by_table(db)["chat_messages"]
+    assert result.chained
+    assert not result.ok
+    assert result.status == "failed"
 
 
 def test_row_with_missing_hash_not_ok(tmp_path: Path) -> None:
@@ -106,6 +132,8 @@ def test_row_with_missing_hash_not_ok(tmp_path: Path) -> None:
     result = _by_table(db)["chat_messages"]
     assert not result.ok
     assert result.first_divergent_id == 2
+    assert result.chained
+    assert result.status == "failed"
 
 
 def test_unhashed_rows_not_skipped(tmp_path: Path) -> None:

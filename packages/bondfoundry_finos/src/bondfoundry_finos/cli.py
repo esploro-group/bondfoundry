@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import click
+from click.core import ParameterSource
 
 from .badges import coverage_badge
 from .cross_framework import CROSS_FRAMEWORK_REFS, all_frameworks
@@ -191,15 +192,20 @@ def verify_chain(side: str, agent_db: str, engine_fixture: str | None) -> None:
     against a live ``DATABASE_URL`` because the engine chain walker is
     async + Postgres.
 
-    Agent side: walks the SQLite store directly (sync) when present.
+    Agent side: walks the SQLite store directly (sync). A missing store
+    fails when ``--side`` was given explicitly; with the default
+    ``--side both`` it is skipped with a message. Tables without hash
+    columns are reported as not hash-chained yet and do not fail.
     """
+    ctx = click.get_current_context()
+    side_explicit = ctx.get_parameter_source("side") != ParameterSource.DEFAULT
     sides = ["engine", "agent"] if side == "both" else [side]
     overall_ok = True
     for s in sides:
         if s == "engine":
             ok = _verify_engine_chain(engine_fixture)
         else:
-            ok = _verify_agent_chain(agent_db)
+            ok = _verify_agent_chain(agent_db, require_db=side_explicit)
         overall_ok = overall_ok and ok
     if not overall_ok:
         raise SystemExit(1)
@@ -244,10 +250,17 @@ def _verify_engine_chain(fixture: str | None) -> bool:
     return all_ok
 
 
-def _verify_agent_chain(db_path: str) -> bool:
-    """Walk the agent SQLite store via state_integrity helpers."""
+def _verify_agent_chain(db_path: str, *, require_db: bool = True) -> bool:
+    """Walk the agent SQLite store via state_integrity helpers.
+
+    A missing store is a failure when ``require_db`` is set (the agent side
+    was asked for explicitly); otherwise it is skipped with a message.
+    """
     p = Path(db_path)
-    if not p.exists():
+    if not p.is_file():
+        if require_db:
+            click.echo(f"agent: no SQLite store at {db_path}; cannot verify")
+            return False
         click.echo(f"agent: no SQLite store at {db_path}; skipping")
         return True
 
@@ -255,12 +268,24 @@ def _verify_agent_chain(db_path: str) -> bool:
 
     results = verify_agent_chain(p)
     all_ok = True
+    not_chained: list[str] = []
     for r in results:
-        if r.ok:
+        if not r.chained:
+            not_chained.append(r.table)
+            click.echo(f"agent[{r.table}]: {r.rows} rows, not hash-chained yet")
+        elif r.ok:
             click.echo(f"agent[{r.table}]: {r.rows} rows verified, head={r.head_hash}")
+        elif r.first_divergent_id is None:
+            click.echo(f"agent[{r.table}]: table or hash columns missing or unreadable")
+            all_ok = False
         else:
             click.echo(f"agent[{r.table}]: divergence at id={r.first_divergent_id}")
             all_ok = False
+    if not_chained:
+        click.echo(
+            "agent: agent tables are not hash-chained yet "
+            f"({', '.join(not_chained)}); their rows were not verified"
+        )
     return all_ok
 
 
