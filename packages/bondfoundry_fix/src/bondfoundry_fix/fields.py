@@ -162,6 +162,15 @@ def _decimal(value: str, *, tag: int) -> Decimal:
         raise FixValidationError(f"tag {tag}: bad decimal {value!r}") from exc
 
 
+def _amount(value: str, *, tag: int, allow_zero: bool) -> Decimal:
+    """A finite, non-negative decimal (positive unless ``allow_zero``)."""
+    amount = _decimal(value, tag=tag)
+    if not amount.is_finite() or amount < 0 or (amount == 0 and not allow_zero):
+        bound = "zero or more" if allow_zero else "greater than zero"
+        raise FixValidationError(f"tag {tag}: must be a finite number {bound}, got {value!r}")
+    return amount
+
+
 def validate_new_order_single(msg: simplefix.FixMessage) -> ParsedNewOrder:
     """Strict validation of ``NewOrderSingle (D)``.
 
@@ -209,7 +218,11 @@ def validate_new_order_single(msg: simplefix.FixMessage) -> ParsedNewOrder:
         raise FixValidationError(f"unsupported OrdType {ord_type_raw!r}")
 
     price_raw = msg.get(FixField.Price)
-    price = _decimal(_decode(price_raw), tag=FixField.Price) if price_raw is not None else None
+    price = (
+        _amount(_decode(price_raw), tag=FixField.Price, allow_zero=True)
+        if price_raw is not None
+        else None
+    )
     if ord_type_raw == FixOrdType.Limit and price is None:
         raise FixValidationError("Limit order missing Price (44)")
 
@@ -223,7 +236,7 @@ def validate_new_order_single(msg: simplefix.FixMessage) -> ParsedNewOrder:
         cl_ord_id=_require(msg, FixField.ClOrdID),
         isin=isin,
         side="BUY" if side_raw == FixSide.Buy else "SELL",
-        quantity=_decimal(_require(msg, FixField.OrderQty), tag=FixField.OrderQty),
+        quantity=_amount(_require(msg, FixField.OrderQty), tag=FixField.OrderQty, allow_zero=False),
         price=price,
         ord_type="MARKET" if ord_type_raw == FixOrdType.Market else "LIMIT",
         time_in_force=_decode(msg.get(FixField.TimeInForce)) or None,

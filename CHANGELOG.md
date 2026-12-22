@@ -38,6 +38,9 @@ Notable changes to BondFoundry. The format follows
 
 - The policy gate evaluates a built-in tool at no lower than its registered tier, even
   when the caller's `OpContext` names a lower one.
+- `SessionMapping` (and so `load_sessions`) rejects a sessions list that maps the same
+  `(SenderCompID, TargetCompID)` pair twice, instead of silently keeping the last entry.
+- The policy gate sizes a trade by the magnitude of its notional, and the MCP `create_trade` and `upload_trades_csv` tools reject a quantity or price that is negative, non-numeric, NaN or infinite before the gate runs. FIX `NewOrderSingle` validation applies the same rule to OrderQty (38) and Price (44).
 - `bondfoundry_finos.mapping.render_markdown([])` now renders zero status counts and an empty
   table instead of falling back to the full `MAPPING`; only `None` (or omitting `rows`) uses
   `MAPPING` (#190).

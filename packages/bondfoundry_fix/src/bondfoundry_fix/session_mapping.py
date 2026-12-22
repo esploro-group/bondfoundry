@@ -32,9 +32,15 @@ class SessionMapping:
     """In-memory registry keyed by ``(SenderCompID, TargetCompID)``."""
 
     def __init__(self, sessions: list[FixSession]) -> None:
-        self._by_pair: dict[tuple[str, str], FixSession] = {
-            (s.sender_comp_id, s.target_comp_id): s for s in sessions
-        }
+        self._by_pair: dict[tuple[str, str], FixSession] = {}
+        for s in sessions:
+            pair = (s.sender_comp_id, s.target_comp_id)
+            if pair in self._by_pair:
+                raise ValueError(
+                    f"duplicate FIX session pair ({pair[0]!r}, {pair[1]!r}); "
+                    "each CompID pair must map to exactly one session"
+                )
+            self._by_pair[pair] = s
 
     def resolve(self, sender_comp_id: str, target_comp_id: str) -> FixSession | None:
         return self._by_pair.get((sender_comp_id, target_comp_id))

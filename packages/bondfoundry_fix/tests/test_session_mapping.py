@@ -48,6 +48,39 @@ def test_load_sessions_from_yaml(tmp_path: Path):
     assert "create_trade" in sess.allowed_tools
 
 
+def test_duplicate_pair_rejected():
+    first = FixSession(
+        sender_comp_id="OMS01",
+        target_comp_id="BONDFOUNDRY",
+        tenant_id="demo",
+        portfolio_id="demo:treasury",
+        fix_actor_id="engine:fix:oms01",
+    )
+    second = FixSession(
+        sender_comp_id="OMS01",
+        target_comp_id="BONDFOUNDRY",
+        tenant_id="other",
+        portfolio_id="other:book",
+        fix_actor_id="engine:fix:oms01b",
+    )
+    with pytest.raises(ValueError, match="duplicate FIX session pair"):
+        SessionMapping([first, second])
+
+
+def test_load_sessions_rejects_duplicate_pair(tmp_path: Path):
+    entry = (
+        "  - sender_comp_id: OMS01\n"
+        "    target_comp_id: BONDFOUNDRY\n"
+        "    tenant_id: {t}\n"
+        "    portfolio_id: {t}:book\n"
+        "    fix_actor_id: engine:fix:{t}\n"
+    )
+    cfg = tmp_path / "sessions.yaml"
+    cfg.write_text("sessions:\n" + entry.format(t="demo") + entry.format(t="other"))
+    with pytest.raises(ValueError, match="duplicate FIX session pair"):
+        load_sessions(cfg)
+
+
 def test_load_sessions_empty_file(tmp_path: Path):
     cfg = tmp_path / "fix.yaml"
     cfg.write_text("")
