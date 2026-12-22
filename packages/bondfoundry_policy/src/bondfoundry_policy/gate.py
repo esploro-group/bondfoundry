@@ -154,6 +154,19 @@ class ActorContext:
 # ---------------------------------------------------------------------------
 
 
+def _gate_notional(value: Decimal | None) -> Decimal:
+    """Size an operation by its magnitude, never by its sign.
+
+    A negative notional counts as its absolute value, and a NaN or infinite one
+    counts as larger than any threshold, so neither can read as "small".
+    """
+    if value is None:
+        return Decimal("0")
+    if not value.is_finite():
+        return Decimal("Infinity")
+    return abs(value)
+
+
 def evaluate(
     *,
     op: OpContext,
@@ -198,13 +211,13 @@ def evaluate(
 
     if effective_tier is Tier.T2:
         threshold = config.effective_materiality(op.portfolio_id)
-        notional = op.notional_usd or Decimal("0")
+        notional = _gate_notional(op.notional_usd)
 
         # Session-aggregate check first — split-trade bypass closure.
         # The ledger sees every contribution across calls within the
         # window. Cross the threshold cumulatively and HITL fires even
         # if this single call is small.
-        if ledger is not None and op.portfolio_id and notional > 0:
+        if ledger is not None and op.portfolio_id and notional.is_finite() and notional > 0:
             over_aggregate, _running = ledger.contribute_and_check(
                 actor_id=actor.id,
                 portfolio_id=op.portfolio_id,

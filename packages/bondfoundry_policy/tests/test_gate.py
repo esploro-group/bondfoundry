@@ -317,3 +317,26 @@ def test_clause_payload_has_rule_text_and_source() -> None:
     assert payload["reason"] == "MATERIALITY_OVER_THRESHOLD"
     assert "materiality" in payload["rule_text"].lower()
     assert payload["rule_source"].startswith("policy.yaml#/")
+
+
+@pytest.mark.parametrize("notional", ["-5000000", "NaN", "Infinity", "-Infinity"])
+def test_t2_llm_notional_is_sized_by_magnitude(notional: str) -> None:
+    d = evaluate(
+        op=op("create_trade", Tier.T2, notional=notional),
+        actor=actor(kind="llm", role="trader"),
+        rationale=None,
+        config=cfg(),
+    )
+    assert isinstance(d, RequireHumanApproval)
+    assert d.clause.reason is PolicyReason.MATERIALITY_OVER_THRESHOLD
+
+
+def test_t2_human_negative_notional_above_rationale_threshold_needs_rationale() -> None:
+    d = evaluate(
+        op=op("create_trade", Tier.T2, notional="-500000"),
+        actor=actor(kind="human", role="trader"),
+        rationale=None,
+        config=cfg(materiality="1000000", rationale_threshold="250000"),
+    )
+    assert isinstance(d, Deny)
+    assert d.clause.reason is PolicyReason.MISSING_RATIONALE

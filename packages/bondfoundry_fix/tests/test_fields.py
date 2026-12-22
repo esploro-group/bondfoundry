@@ -83,3 +83,15 @@ def test_bad_decimal_qty_rejected():
     msg = _new_order(qty="not-a-number")
     with pytest.raises(FixValidationError, match="bad decimal"):
         validate_new_order_single(msg)
+
+
+@pytest.mark.parametrize("qty", ["-1000", "0", "NaN", "Infinity", "-Infinity"])
+def test_qty_must_be_positive_and_finite(qty: str):
+    with pytest.raises(FixValidationError, match="must be a finite number greater than zero"):
+        validate_new_order_single(_new_order(qty=qty))
+
+
+@pytest.mark.parametrize("price", ["-99.5", "NaN", "Infinity"])
+def test_price_must_be_finite_and_not_negative(price: str):
+    with pytest.raises(FixValidationError, match="must be a finite number zero or more"):
+        validate_new_order_single(_new_order(price=price))

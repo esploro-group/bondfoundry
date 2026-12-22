@@ -50,6 +50,18 @@ _pricing_engine = BondPricingEngine(_cashflow_engine)
 _risk_engine = BondRiskEngine(_pricing_engine, _cashflow_engine)
 
 
+def _trade_amount(value: Any, name: str, *, allow_zero: bool = False) -> Decimal:
+    """Parse a trade quantity or price; reject non-numbers, NaN, infinity and negatives."""
+    try:
+        amount = Decimal(str(value))
+    except ArithmeticError:
+        raise ValueError(f"{name} must be a number, got {value!r}") from None
+    if not amount.is_finite() or amount < 0 or (amount == 0 and not allow_zero):
+        bound = "zero or more" if allow_zero else "greater than zero"
+        raise ValueError(f"{name} must be a finite number {bound}, got {value!r}")
+    return amount
+
+
 def _session_factory() -> async_sessionmaker[AsyncSession]:
     return async_sessionmaker(database.get_engine(), expire_on_commit=False)
 
@@ -739,7 +751,9 @@ def register_tools(mcp: FastMCP, config: PolicyConfig) -> None:
         rationale: str | None = None,
     ) -> dict[str, Any]:
         async with Session() as session:
-            notional = Decimal(quantity) * Decimal(price) / Decimal("100")
+            qty = _trade_amount(quantity, "quantity")
+            px = _trade_amount(price, "price", allow_zero=True)
+            notional = qty * px / Decimal("100")
             outcome = await enforce(
                 session,
                 tool="create_trade",
@@ -764,8 +778,8 @@ def register_tools(mcp: FastMCP, config: PolicyConfig) -> None:
                 trade_date=date.fromisoformat(trade_date),
                 settle_date=settle,
                 side=TradeSide(side.upper()),
-                quantity=Decimal(quantity),
-                price=Decimal(price),
+                quantity=qty,
+                price=px,
                 currency=currency,
                 counterparty=counterparty,
             )
@@ -794,14 +808,15 @@ def register_tools(mcp: FastMCP, config: PolicyConfig) -> None:
         portfolio_id: str, rows: list[dict[str, Any]], rationale: str | None = None
     ) -> dict[str, Any]:
         async with Session() as session:
-            notional: Decimal = sum(
+            amounts = [
                 (
-                    Decimal(str(r.get("quantity", "0")))
-                    * Decimal(str(r.get("price", "0")))
-                    / Decimal("100")
-                    for r in rows
-                ),
-                Decimal("0"),
+                    _trade_amount(r.get("quantity"), f"rows[{i}].quantity"),
+                    _trade_amount(r.get("price"), f"rows[{i}].price", allow_zero=True),
+                )
+                for i, r in enumerate(rows)
+            ]
+            notional: Decimal = sum(
+                (qty * px / Decimal("100") for qty, px in amounts), Decimal("0")
             )
             outcome = await enforce(
                 session,
@@ -816,7 +831,7 @@ def register_tools(mcp: FastMCP, config: PolicyConfig) -> None:
                 return outcome.envelope
 
             created: list[int] = []
-            for r in rows:
+            for r, (qty, px) in zip(rows, amounts, strict=True):
                 trade = Trade(
                     tenant_id=outcome.tenant_id,
                     portfolio_id=portfolio_id,
@@ -824,8 +839,8 @@ def register_tools(mcp: FastMCP, config: PolicyConfig) -> None:
                     trade_date=date.fromisoformat(r["trade_date"]),
                     settle_date=date.fromisoformat(r.get("settle_date") or r["trade_date"]),
                     side=TradeSide(r["side"].upper()),
-                    quantity=Decimal(str(r["quantity"])),
-                    price=Decimal(str(r["price"])),
+                    quantity=qty,
+                    price=px,
                     currency=r.get("currency", "USD"),
                     counterparty=r.get("counterparty"),
                 )
