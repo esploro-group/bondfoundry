@@ -34,8 +34,8 @@ Notable changes to BondFoundry. The format follows
   accrued interest ([#122](https://github.com/esploro-group/bondfoundry/issues/122)).
 
 ### Fixed
-- Desk `yield_from_price` rejects a clean price that is zero, negative or not finite, instead of returning a meaningless yield or a bare `decimal.InvalidOperation`.
 
+- Desk `yield_from_price` rejects a clean price that is zero, negative or not finite, instead of returning a meaningless yield or a bare `decimal.InvalidOperation` (#161).
 - Desk `MarketInput` rejects zero-curve nodes that repeat a tenor, instead of silently using whichever node came first (#157).
 - Desk `shift_ladder` and the `run_shift_ladder` MCP tool reject an empty `shifts_bp` list instead of silently returning the default -100bp to +100bp ladder (#162).
 - The audit-chain hash construction is now documented exactly as implemented,
