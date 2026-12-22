@@ -31,9 +31,7 @@ def build_teams_adaptive_card(event: NotificationEvent) -> dict:
     raw_risks = event.framework_ref.get("risks_addressed")
     if raw_risks:
         items = [raw_risks] if isinstance(raw_risks, str) else list(raw_risks)
-        facts.append(
-            {"title": "AIGF risks", "value": ", ".join(str(item) for item in items[:5])}
-        )
+        facts.append({"title": "AIGF risks", "value": ", ".join(str(item) for item in items[:5])})
 
     body: list[dict] = [
         {
