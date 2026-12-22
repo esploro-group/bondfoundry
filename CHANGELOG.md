@@ -39,7 +39,6 @@ Notable changes to BondFoundry. The format follows
 ### Fixed
 
 - `InstrumentCreate` rejects a `maturity_date` on or before `issue_date` ([#228](https://github.com/esploro-group/bondfoundry/issues/228)).
-
 - Notifications: Slack and Teams renderers treat a single-string `risks_addressed` as one entry instead of comma-separated letters ([#220](https://github.com/esploro-group/bondfoundry/issues/220)).
 - Eval accuracy scorer treats single-string `tools`, `contains`, and `forbidden` fields as one-item lists instead of splitting them into single characters ([#219](https://github.com/esploro-group/bondfoundry/issues/219)).
 - `load_policy_config` treats a single-string `llm_blocked_tools` (top level or per portfolio) as one tool instead of a set of letters, and rejects non-string entries ([#218](https://github.com/esploro-group/bondfoundry/issues/218)).
