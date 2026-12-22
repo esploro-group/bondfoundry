@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import re
 from pathlib import Path
 from typing import Any
@@ -133,6 +134,23 @@ def test_enrich_framework_ref_merges_cross_refs() -> None:
     # FINOS-curated cross-refs merged
     assert "EU-AI-ACT" in enriched["cross_refs"]
     assert "ISO-42001" in enriched["cross_refs"]
+
+
+def test_enrich_framework_ref_does_not_mutate_input() -> None:
+    ref = {
+        "controls": [AIRMitigationId.LEAST_PRIVILEGE.value],
+        "cross_refs": {"NIST-AI-RMF": ["X-1"]},
+    }
+    snapshot = copy.deepcopy(ref)
+
+    first = enrich_framework_ref(ref)
+    second = enrich_framework_ref(ref)
+
+    assert ref == snapshot
+    assert first["cross_refs"]["NIST-AI-RMF"] is not ref["cross_refs"]["NIST-AI-RMF"]
+    assert first["cross_refs"]["NIST-AI-RMF"] == ["X-1", "MANAGE-3.1", "MANAGE-4.1"]
+    assert len(first["cross_refs"]["NIST-AI-RMF"]) == len(set(first["cross_refs"]["NIST-AI-RMF"]))
+    assert second == first
 
 
 def test_submission_renders_finos_template_shape() -> None:

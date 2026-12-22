@@ -88,7 +88,8 @@ def enrich_framework_ref(framework_ref: dict) -> dict:
     cross-refs into ``framework_ref["cross_refs"]``. Returns a new dict;
     the input is not mutated.
     """
-    enriched = {**framework_ref, "cross_refs": dict(framework_ref.get("cross_refs", {}))}
+    cross_refs = {fw: list(ids) for fw, ids in framework_ref.get("cross_refs", {}).items()}
+    enriched = {**framework_ref, "cross_refs": cross_refs}
     for control in framework_ref.get("controls", []):
         for framework, ids in CROSS_FRAMEWORK_REFS.get(control, {}).items():
             existing = enriched["cross_refs"].setdefault(framework, [])
