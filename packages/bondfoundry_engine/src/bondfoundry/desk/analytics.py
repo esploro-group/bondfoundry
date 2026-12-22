@@ -415,6 +415,8 @@ def yield_from_price(
     settlement_date: date | None = None,
 ) -> dict[str, Any]:
     """Yield to maturity implied by a clean price (Newton-Raphson)."""
+    if not clean_price.is_finite() or clean_price <= 0:
+        raise ValueError("clean_price must be finite and positive")
     inst = build_instrument(terms, valuation_date)
     settle = settlement_date or default_settlement(valuation_date, terms.currency)
     ytm = _pricing_engine._calculate_ytm(inst, clean_price, settle)

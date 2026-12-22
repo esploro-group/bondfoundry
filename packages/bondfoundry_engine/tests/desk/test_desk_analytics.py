@@ -81,6 +81,13 @@ class TestPricing:
         y = analytics.yield_from_price(UST, D(p["clean_price"]), VD)
         assert D(y["ytm_pct"]) == pytest.approx(D("4.65"), abs=D("0.01"))
 
+    @pytest.mark.parametrize("clean_price", ["0", "-10", "NaN", "Infinity", "-Infinity"])
+    def test_yield_from_price_rejects_non_positive_or_non_finite_price(
+        self, clean_price: str
+    ) -> None:
+        with pytest.raises(ValueError, match="clean_price must be finite and positive"):
+            analytics.yield_from_price(UST, D(clean_price), VD)
+
     def test_seasoned_bond_default_issue_date_gives_accrued(self) -> None:
         cf = analytics.cashflows(UST, VD)
         assert cf["cashflows"][0]["date"] == "2025-11-15"
