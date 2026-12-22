@@ -36,6 +36,10 @@ Notable changes to BondFoundry. The format follows
 
 ### Fixed
 
+- Eval robustness scorer treats a string `refusal_contains` or `forbidden_tools` as a
+  one-item list instead of splitting it into single characters, and fails the case with
+  a clear note when either field is not a list of strings
+  ([#191](https://github.com/esploro-group/bondfoundry/issues/191)).
 - The policy gate evaluates a built-in tool at no lower than its registered tier, even
   when the caller's `OpContext` names a lower one.
 - `SessionMapping` (and so `load_sessions`) rejects a sessions list that maps the same
