@@ -22,8 +22,11 @@ import sys
 from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from difflib import get_close_matches
 from pathlib import Path
 from typing import Any
+
+from bondfoundry_policy import TOOL_TIER
 
 from . import analytics, fix, governance
 from .analytics import (
@@ -190,9 +193,23 @@ def _print_kv(title: str, data: dict[str, Any]) -> None:
 # ---------------------------------------------------------------------------
 
 
+def _decimal(value: str, flag: str) -> Decimal:
+    try:
+        return Decimal(value)
+    except InvalidOperation as exc:
+        raise ValueError(f"{flag} must be a number, got {value!r}") from exc
+
+
+def _date(value: str, flag: str) -> date:
+    try:
+        return date.fromisoformat(value)
+    except ValueError as exc:
+        raise ValueError(f"{flag} must be a valid date (YYYY-MM-DD), got {value!r}") from exc
+
+
 def _market_from_args(args: argparse.Namespace, valuation_date: date, currency: str) -> MarketInput:
     if args.flat_yield is not None:
-        return MarketInput(flat_yield_pct=Decimal(args.flat_yield))
+        return MarketInput(flat_yield_pct=_decimal(args.flat_yield, "--flat-yield"))
     if args.curves is None:
         raise SystemExit("pass --flat-yield or --curves")
     return _file_market(Path(args.curves), valuation_date, currency)
@@ -207,11 +224,11 @@ def _file_market(path: Path, valuation_date: date, currency: str) -> MarketInput
 
 
 def _single_bond(args: argparse.Namespace) -> tuple[BondTerms, MarketInput, date]:
-    vd = date.fromisoformat(args.valuation_date) if args.valuation_date else date.today()
+    vd = _date(args.valuation_date, "--valuation-date") if args.valuation_date else date.today()
     terms = BondTerms(
-        coupon_pct=Decimal(args.coupon),
-        maturity_date=date.fromisoformat(args.maturity),
-        issue_date=date.fromisoformat(args.issue) if args.issue else None,
+        coupon_pct=_decimal(args.coupon, "--coupon"),
+        maturity_date=_date(args.maturity, "--maturity"),
+        issue_date=_date(args.issue, "--issue") if args.issue else None,
         frequency=args.frequency,
         day_count=args.day_count,
         currency=args.currency,
@@ -224,14 +241,8 @@ def _single_bond(args: argparse.Namespace) -> tuple[BondTerms, MarketInput, date
 def cmd_spreads(args: argparse.Namespace) -> None:
     terms, market, vd = _single_bond(args)
     swaps = _file_market(args.swap_curves, vd, terms.currency) if args.swap_curves else None
-    try:
-        clean = Decimal(args.clean_price)
-    except InvalidOperation as exc:
-        raise SystemExit("--clean-price must be a number") from exc
-    try:
-        result = analytics.spreads(terms, market, vd, clean, swap_market=swaps)
-    except ValueError as exc:
-        raise SystemExit(str(exc)) from exc
+    clean = _decimal(args.clean_price, "--clean-price")
+    result = analytics.spreads(terms, market, vd, clean, swap_market=swaps)
     if args.json:
         print(json.dumps(result, indent=2))
     else:
@@ -240,7 +251,7 @@ def cmd_spreads(args: argparse.Namespace) -> None:
 
 def cmd_price(args: argparse.Namespace) -> None:
     terms, market, vd = _single_bond(args)
-    notional = Decimal(args.notional)
+    notional = _decimal(args.notional, "--notional")
     p = analytics.price(terms, market, vd, quantlib_cross_check=args.quantlib)
     r = analytics.risk(terms, market, vd, notional, include_key_rate_durations=args.krd)
     result = {"price": p, "risk": r}
@@ -276,9 +287,9 @@ def cmd_price(args: argparse.Namespace) -> None:
 
 
 def cmd_batch(args: argparse.Namespace) -> None:
-    vd = date.fromisoformat(args.valuation_date) if args.valuation_date else date.today()
+    vd = _date(args.valuation_date, "--valuation-date") if args.valuation_date else date.today()
     curves = load_curves(Path(args.curves), vd) if args.curves else None
-    fy = Decimal(args.flat_yield) if args.flat_yield is not None else None
+    fy = _decimal(args.flat_yield, "--flat-yield") if args.flat_yield is not None else None
     if curves is None and fy is None:
         raise SystemExit("pass --curves or --flat-yield")
     rows = run_batch(Path(args.positions), vd, curves, fy, ladder=args.ladder)
@@ -306,11 +317,19 @@ def cmd_batch(args: argparse.Namespace) -> None:
 
 
 def cmd_policy(args: argparse.Namespace) -> None:
+    if args.tool not in TOOL_TIER:
+        matches = get_close_matches(args.tool, TOOL_TIER, n=1)
+        hint = (
+            f"did you mean {matches[0]!r}?"
+            if matches
+            else f"choose from {', '.join(sorted(TOOL_TIER))}"
+        )
+        raise ValueError(f"unknown --tool {args.tool!r}; {hint}")
     res = governance.check_policy(
         args.tool,
         args.actor_kind,
         args.role,
-        Decimal(args.notional) if args.notional else None,
+        _decimal(args.notional, "--notional") if args.notional is not None else None,
         args.portfolio,
         args.rationale,
     )
@@ -342,8 +361,8 @@ def cmd_fix(args: argparse.Namespace) -> None:
         res = fix.build_new_order(
             args.isin,
             args.side,
-            Decimal(args.quantity),
-            Decimal(args.price) if args.price else None,
+            _decimal(args.quantity, "--quantity"),
+            _decimal(args.price, "--price") if args.price is not None else None,
             cl_ord_id=args.cl_ord_id,
         )
     print(json.dumps(res, indent=2))
@@ -433,8 +452,26 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    args = _parser().parse_args(argv)
-    args.func(args)
+    parser = _parser()
+    args = parser.parse_args(argv)
+    try:
+        args.func(args)
+    except ValueError as exc:
+        message = " ".join(str(exc).splitlines())
+    except InvalidOperation:
+        message = "invalid decimal value; check the numeric inputs"
+    except ImportError as exc:
+        # pandas can report missing Parquet engines in a single multiline ImportError.
+        if "openpyxl" in str(exc):
+            message = "Excel support requires openpyxl"
+        elif "pyarrow" in str(exc):
+            message = "Parquet support requires pyarrow"
+        else:
+            raise
+        message += "; run uv sync --all-extras --all-packages"
+    else:
+        return
+    parser.exit(2, f"{parser.prog}: error: {message}\n")
 
 
 if __name__ == "__main__":

@@ -35,6 +35,7 @@ Notable changes to BondFoundry. The format follows
 
 ### Fixed
 
+- `bondfoundry-desk` reports invalid tools, dates and numbers in one line instead of a traceback, and explains how to install missing Excel and Parquet dependencies (#18).
 - Settlement date helpers treat a `datetime` input as its calendar day, so holiday calendars are no longer skipped and `add_business_days` / `settlement_date` return a plain `date` (#175).
 - Desk `aigf_lookup` matches AIGF ids exactly, so `AIR-SEC-2` no longer returns `AIR-SEC-24` and `AIR-PREV-1` returns no rows; an empty or blank query raises `ValueError: query must not be empty` (#177).
 - Desk `risk`, `scenario` and `shift_ladder` reject non-finite `notional` values (`NaN`, `Infinity`) with `ValueError: notional must be a finite number, got ...`, matching `batch_risk_rows` (#168).
