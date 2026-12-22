@@ -15,7 +15,11 @@ defaulting to T0.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from enum import Enum
+from typing import Any, Literal
+
+TierSource = Literal["built-in", "config"]
 
 
 class Tier(str, Enum):
@@ -62,20 +66,69 @@ TOOL_TIER: dict[str, Tier] = {
 }
 
 
-def tier_for_tool(tool: str) -> Tier:
+_TIER_RANK: dict[Tier, int] = {
+    Tier.T0: 0,
+    Tier.T1: 1,
+    Tier.T2: 2,
+    Tier.T3: 3,
+}
+
+
+def parse_tier(value: Any) -> Tier:
+    """Parse a Tier enum or string ('T0'..'T3'); raise ValueError otherwise."""
+    if isinstance(value, Tier):
+        return value
+    if isinstance(value, str):
+        try:
+            return Tier(value)
+        except ValueError as exc:
+            raise ValueError(
+                f"invalid tier {value!r}; expected one of {[t.value for t in Tier]}"
+            ) from exc
+    raise ValueError(f"invalid tier {value!r}; expected one of {[t.value for t in Tier]}")
+
+
+def validate_tool_tiers(raw_tiers: Mapping[str, Any]) -> dict[str, Tier]:
+    """Validate a tool->tier mapping and reject lowering built-in tiers."""
+    if not isinstance(raw_tiers, Mapping):
+        raise ValueError("tool_tiers must be a mapping of tool_name -> tier")
+    validated: dict[str, Tier] = {}
+    for tool_name, raw_tier in raw_tiers.items():
+        if not isinstance(tool_name, str) or not tool_name.strip():
+            raise ValueError(f"tool_tiers key must be a non-empty string, got {tool_name!r}")
+        tier = parse_tier(raw_tier)
+        if tool_name in TOOL_TIER and _TIER_RANK[tier] < _TIER_RANK[TOOL_TIER[tool_name]]:
+            raise ValueError(
+                f"cannot lower built-in tool {tool_name!r} from {TOOL_TIER[tool_name].value} to {tier.value}"
+            )
+        validated[tool_name] = tier
+    return validated
+
+
+def tier_and_source_for_tool(
+    tool: str, *, config_tiers: Mapping[str, Tier] | None = None
+) -> tuple[Tier, TierSource]:
+    """Return ``(tier, source)`` for ``tool``; raise if not registered."""
+    if config_tiers and tool in config_tiers:
+        return config_tiers[tool], "config"
+    try:
+        return TOOL_TIER[tool], "built-in"
+    except KeyError as exc:
+        raise ValueError(
+            f"tool {tool!r} is not registered in TOOL_TIER or PolicyConfig.tool_tiers. "
+            f"Register it in policy.yaml under tool_tiers: or in bondfoundry_policy/tiers.py "
+            f"before exposing it through the MCP server."
+        ) from exc
+
+
+def tier_for_tool(tool: str, *, config_tiers: Mapping[str, Tier] | None = None) -> Tier:
     """Return the registered tier for ``tool``; raise if not registered.
 
     Failing loudly is intentional: any new tool MUST be assigned a tier
-    in :data:`TOOL_TIER` before it can be invoked through the gate.
+    before it can be invoked through the gate.
     """
-    try:
-        return TOOL_TIER[tool]
-    except KeyError as exc:
-        raise ValueError(
-            f"tool {tool!r} is not registered in TOOL_TIER. "
-            f"Add it to bondfoundry_policy/tiers.py before exposing it "
-            f"through the MCP server."
-        ) from exc
+    tier, _ = tier_and_source_for_tool(tool, config_tiers=config_tiers)
+    return tier
 
 
 def role_satisfies_tier(role: str | None, tier: Tier) -> bool:
@@ -94,4 +147,13 @@ def role_satisfies_tier(role: str | None, tier: Tier) -> bool:
     return False
 
 
-__all__ = ["TOOL_TIER", "Tier", "role_satisfies_tier", "tier_for_tool"]
+__all__ = [
+    "TOOL_TIER",
+    "Tier",
+    "TierSource",
+    "parse_tier",
+    "role_satisfies_tier",
+    "tier_and_source_for_tool",
+    "tier_for_tool",
+    "validate_tool_tiers",
+]

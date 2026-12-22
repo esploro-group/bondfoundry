@@ -187,6 +187,33 @@ async def test_webhook_failure_recorded_but_does_not_raise():
     assert "boom" in (results[0].error or "")
 
 
+async def test_webhook_2xx_statuses_report_ok_and_non_2xx_report_failure():
+    for status_code, expected_ok in ((202, True), (204, True), (400, False), (500, False)):
+
+        def respond(request: httpx.Request, code: int = status_code) -> httpx.Response:
+            return httpx.Response(code)
+
+        store = EncryptedChannelStore()
+        store.upsert(
+            ChannelConfig(
+                tenant_id="demo",
+                channel_type=ChannelType.SLACK,
+                webhook_url="https://hooks.slack.test/AAA",
+            )
+        )
+        router = NotificationRouter(
+            store, client=httpx.AsyncClient(transport=httpx.MockTransport(respond))
+        )
+        try:
+            results = await router.dispatch(_event())
+        finally:
+            await router.aclose()
+
+        assert len(results) == 1
+        assert results[0].status_code == status_code
+        assert results[0].ok is expected_ok
+
+
 async def test_channel_store_encrypts_url_at_rest():
     store = EncryptedChannelStore()
     store.upsert(

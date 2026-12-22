@@ -68,6 +68,16 @@ def test_mapping_markdown_renders() -> None:
     assert "AIR-SEC-24" in text
 
 
+def test_render_markdown_empty_rows_renders_empty_table() -> None:
+    empty = render_markdown([])
+    assert empty.count("| `AIR") == 0
+    for status in STATUSES:
+        assert f"| {status} | {STATUSES[status]} | 0 |" in empty
+
+    full = render_markdown()
+    assert full.count("| `AIR") == len(MAPPING)
+
+
 def test_every_row_has_a_known_status() -> None:
     for row in MAPPING:
         assert row.status in STATUSES, f"{row.air_id}: unknown status {row.status!r}"

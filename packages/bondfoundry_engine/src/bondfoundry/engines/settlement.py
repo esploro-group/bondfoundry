@@ -16,7 +16,7 @@ are not checked; pass an explicit ``settlement_date`` when a desk calendar disag
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from functools import cache
 
 from ..pricing_quantlib.conventions import (
@@ -260,16 +260,28 @@ def _holidays(calendar: SettlementCalendar, year: int) -> frozenset[date]:
     return frozenset(_RULES[calendar](year))
 
 
+def _as_date(day: date) -> date:
+    """A plain ``date`` for a ``date`` or ``datetime`` input."""
+    return day.date() if isinstance(day, datetime) else day
+
+
 def is_business_day(day: date, calendar: SettlementCalendar) -> bool:
-    """True if ``day`` is neither a weekend nor a holiday of ``calendar``."""
+    """True if ``day`` is neither a weekend nor a holiday of ``calendar``.
+
+    A ``datetime`` is treated as its calendar day.
+    """
+    day = _as_date(day)
     return day.weekday() < 5 and day not in _holidays(calendar, day.year)
 
 
 def add_business_days(start: date, days: int, calendar: SettlementCalendar) -> date:
-    """``start`` plus ``days`` business days of ``calendar`` (``days`` >= 0)."""
+    """``start`` plus ``days`` business days of ``calendar`` (``days`` >= 0).
+
+    A ``datetime`` ``start`` is treated as its calendar day, and the result is a plain ``date``.
+    """
     if days < 0:
         raise ValueError("days must be zero or more")
-    current = start
+    current = _as_date(start)
     added = 0
     while added < days:
         current += timedelta(days=1)
@@ -284,10 +296,10 @@ def settlement_date(as_of: date, currency: str = "USD", sector: str | None = Non
     Reads the lag and calendar from the conventions table (for example USD T+1 on the US
     government bond calendar, EUR T+2 on TARGET). Raises ``KeyError`` for a currency the
     table does not cover, like the QuantLib backend; pass an explicit settlement date
-    instead.
+    instead. A ``datetime`` ``as_of`` is treated as its calendar day.
     """
     convention = convention_for_currency(currency.upper(), sector=sector)
-    return add_business_days(as_of, convention.settlement_days, convention.calendar)
+    return add_business_days(_as_date(as_of), convention.settlement_days, convention.calendar)
 
 
 __all__ = ["add_business_days", "is_business_day", "settlement_date"]

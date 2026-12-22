@@ -46,6 +46,13 @@ def test_usd_sector_override(sector: str) -> None:
     assert conv.settlement_days == 1
 
 
+@pytest.mark.parametrize(("currency", "sector"), [("USD", "corp"), ("usd", "CORP")])
+def test_convention_lookup_ignores_case(currency: str, sector: str) -> None:
+    conv = convention_for_currency(currency, sector=sector)
+    assert conv.day_count is DayCount.THIRTY_360_BOND
+    assert conv.settlement_days == 1
+
+
 def test_unknown_currency_raises():
     with pytest.raises(KeyError, match="convention"):
         convention_for_currency("ZZZ")

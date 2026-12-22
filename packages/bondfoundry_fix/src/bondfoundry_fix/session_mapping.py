@@ -53,19 +53,24 @@ class SessionMapping:
 
 def load_sessions(path: Path) -> SessionMapping:
     """Load FIX sessions from a YAML file (see README for the shape)."""
-    data = yaml.safe_load(path.read_text())
+    data = yaml.safe_load(path.read_text()) or {}
     sessions: list[FixSession] = []
     for entry in data.get("sessions", []):
-        sessions.append(
-            FixSession(
-                sender_comp_id=str(entry["sender_comp_id"]),
-                target_comp_id=str(entry["target_comp_id"]),
-                tenant_id=str(entry["tenant_id"]),
-                portfolio_id=str(entry["portfolio_id"]),
-                fix_actor_id=str(entry["fix_actor_id"]),
-                allowed_tools=tuple(entry.get("allowed_tools", ["create_trade"])),
+        try:
+            sessions.append(
+                FixSession(
+                    sender_comp_id=str(entry["sender_comp_id"]),
+                    target_comp_id=str(entry["target_comp_id"]),
+                    tenant_id=str(entry["tenant_id"]),
+                    portfolio_id=str(entry["portfolio_id"]),
+                    fix_actor_id=str(entry["fix_actor_id"]),
+                    allowed_tools=tuple(entry.get("allowed_tools", ["create_trade"])),
+                )
             )
-        )
+        except KeyError as exc:
+            raise ValueError(
+                f"session entry missing required key {exc.args[0]!r} in {path}"
+            ) from exc
     return SessionMapping(sessions)
 
 

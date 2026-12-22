@@ -35,6 +35,7 @@ Model notes (also surfaced in every result under ``model``):
 from __future__ import annotations
 
 import math
+import numbers
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
@@ -631,6 +632,7 @@ def risk(
     include_key_rate_durations: bool = False,
 ) -> dict[str, Any]:
     """DV01, modified duration, convexity and optional key-rate durations (central differences)."""
+    notional = _finite_decimal("notional", notional)
     curve = build_curve(market, valuation_date, terms.currency)
     v = _Valuer(_pricing_engine, build_instrument(terms, valuation_date), valuation_date, curve)
     pv0 = v.pv(curve)
@@ -713,6 +715,7 @@ def scenario(
     notional: Decimal = Decimal("1000000"),
 ) -> dict[str, Any]:
     """Full-revaluation P&L of a curve shock (parallel / twist / butterfly) on a position."""
+    notional = _finite_decimal("notional", notional)
     curve = build_curve(market, valuation_date, terms.currency)
     v = _Valuer(_pricing_engine, build_instrument(terms, valuation_date), valuation_date, curve)
     shift = ScenarioShift(
@@ -741,6 +744,7 @@ def shift_ladder(
     notional: Decimal = Decimal("1000000"),
 ) -> dict[str, Any]:
     """Full-revaluation P&L across a fan of parallel shifts (default -100..+100bp)."""
+    notional = _finite_decimal("notional", notional)
     curve = build_curve(market, valuation_date, terms.currency)
     v = _Valuer(_pricing_engine, build_instrument(terms, valuation_date), valuation_date, curve)
     pv0 = v.pv(curve)
@@ -750,7 +754,14 @@ def shift_ladder(
     elif not shifts_bp:
         raise ValueError("shifts_bp must contain at least one shift")
     else:
-        shifts = shifts_bp
+        seen: set[int] = set()
+        for bp in shifts_bp:
+            if isinstance(bp, bool) or not isinstance(bp, numbers.Integral):
+                raise ValueError(f"shifts_bp must contain distinct integers (got {bp!r})")
+            if int(bp) in seen:
+                raise ValueError(f"shifts_bp must contain distinct integers ({bp} appears twice)")
+            seen.add(int(bp))
+        shifts = [int(bp) for bp in shifts_bp]
     ladder = [
         {
             "shift_bp": bp,
@@ -769,6 +780,10 @@ def shift_ladder(
 
 def interpolate(market: MarketInput, tenor_years: Decimal, valuation_date: date) -> dict[str, Any]:
     """Linearly interpolated rate and annual-compounding discount factor at ``tenor_years``."""
+    # Same rule as CurveNode.tenor_years and the MCP tool's gt=0: a negative tenor gave a
+    # discount factor above 1, and NaN failed with a bare InvalidOperation.
+    if not tenor_years.is_finite() or tenor_years <= 0:
+        raise ValueError("tenor_years must be finite and positive")
     curve = build_curve(market, valuation_date)
     rate = curve.get_rate(tenor_years)
     return {

@@ -11,6 +11,7 @@ create an approval envelope, or mutate anything.
 from __future__ import annotations
 
 import os
+import re
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
@@ -33,6 +34,8 @@ from bondfoundry_policy import (
 )
 
 from ..audit.chain import ZERO_HASH, compute_row_hash
+
+_AIGF_ID_RE = re.compile(r"air-[a-z]+-\d+")
 
 ActorKind = Literal["human", "llm", "engine"]
 Role = Literal["viewer", "trader", "manager"]
@@ -164,30 +167,41 @@ def aigf_lookup(query: str) -> dict[str, Any]:
     from bondfoundry_policy import AIRMitigationId, AIRRiskId
 
     q = query.strip().lower()
+    if not q:
+        raise ValueError("query must not be empty")
+    is_id_query = _AIGF_ID_RE.fullmatch(q) is not None
     names = {m.value: m.name.replace("_", " ").lower() for m in AIRMitigationId}
     names.update({r.value: r.name.replace("_", " ").lower() for r in AIRRiskId})
 
     rows = []
     for row in MAPPING:
-        hay = f"{row.air_id} {row.name} {row.primitive} {row.notes}".lower()
-        if q in hay:
-            rows.append(
-                {
-                    "air_id": row.air_id,
-                    "name": row.name,
-                    "where_in_code": row.primitive,
-                    "status": row.status,
-                    "status_note": row.status_note,
-                    "eval_cases": list(row.eval_cases),
-                    "audit_tier": row.tier,
-                    "evidence_class": row.evidence_class,
-                    "notes": row.notes,
-                    "cross_framework": CROSS_FRAMEWORK_REFS.get(row.air_id, {}),
-                }
-            )
-    matched_ids = {r["air_id"] for r in rows} | {
-        k for k, v in names.items() if q in k.lower() or q in v
-    }
+        if is_id_query:
+            if row.air_id.lower() != q:
+                continue
+        else:
+            hay = f"{row.air_id} {row.name} {row.primitive} {row.notes}".lower()
+            if q not in hay:
+                continue
+        rows.append(
+            {
+                "air_id": row.air_id,
+                "name": row.name,
+                "where_in_code": row.primitive,
+                "status": row.status,
+                "status_note": row.status_note,
+                "eval_cases": list(row.eval_cases),
+                "audit_tier": row.tier,
+                "evidence_class": row.evidence_class,
+                "notes": row.notes,
+                "cross_framework": CROSS_FRAMEWORK_REFS.get(row.air_id, {}),
+            }
+        )
+    if is_id_query:
+        matched_ids = {r["air_id"] for r in rows} | {k for k in names if k.lower() == q}
+    else:
+        matched_ids = {r["air_id"] for r in rows} | {
+            k for k, v in names.items() if q in k.lower() or q in v
+        }
     tools = [
         t["tool"]
         for t in governed_tools()

@@ -17,6 +17,11 @@ portfolios:
     require_rationale_above_usd: 50000
     llm_blocked_tools: [create_trade] # tool blocklist for this portfolio
 
+# ---- Tool tiers (optional per-config registry) ----------------------
+tool_tiers:
+  place_order: T2                       # register a custom tool
+  list_positions: T1                    # raising a built-in tier is allowed (lowering fails)
+
 # ---- Verbatim clause text -------------------------------------------
 clauses:
   <PolicyReason>:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from decimal import Decimal as D
 
@@ -160,6 +161,16 @@ class TestRisk:
         b = analytics.risk(UST, CURVE, VD, D("5000000"))
         assert D(b["dv01"]) == pytest.approx(D(a["dv01"]) * 5, abs=D("0.05"))
 
+    @pytest.mark.parametrize("bad", [D("NaN"), D("Infinity"), D("-Infinity")])
+    def test_non_finite_notional_raises(self, bad: D) -> None:
+        match = rf"notional must be a finite number, got {re.escape(repr(bad))}"
+        with pytest.raises(ValueError, match=match):
+            analytics.risk(UST, CURVE, VD, bad)
+        with pytest.raises(ValueError, match=match):
+            analytics.scenario(UST, CURVE, VD, notional=bad)
+        with pytest.raises(ValueError, match=match):
+            analytics.shift_ladder(UST, CURVE, VD, [10], bad)
+
     def test_scenario_signs(self) -> None:
         up = analytics.scenario(UST, CURVE, VD, "parallel", 50, D("1000000"))
         down = analytics.scenario(UST, CURVE, VD, "parallel", -50, D("1000000"))
@@ -170,6 +181,11 @@ class TestRisk:
     def test_interpolate(self) -> None:
         r = analytics.interpolate(CURVE, D("7.5"), VD)
         assert D(r["rate_pct"]) == pytest.approx(D("4.225"), abs=D("0.0001"))
+
+    @pytest.mark.parametrize("tenor", ["0", "-1", "NaN", "Infinity"])
+    def test_interpolate_rejects_a_tenor_that_is_not_finite_and_positive(self, tenor: str) -> None:
+        with pytest.raises(ValueError, match="tenor_years must be finite and positive"):
+            analytics.interpolate(CURVE, D(tenor), VD)
 
     def test_shift_ladder_defaults_and_rejects_empty_list(self) -> None:
         default = analytics.shift_ladder(UST, CURVE, VD)["ladder"]
@@ -182,6 +198,20 @@ class TestRisk:
         assert [
             row["shift_bp"] for row in analytics.shift_ladder(UST, CURVE, VD, [25])["ladder"]
         ] == [25]
+
+    def test_shift_ladder_rejects_bool_duplicate_and_fractional_shifts(self) -> None:
+        with pytest.raises(
+            ValueError, match=r"shifts_bp must contain distinct integers \(got True\)"
+        ):
+            analytics.shift_ladder(UST, CURVE, VD, [True])
+        with pytest.raises(
+            ValueError, match=r"shifts_bp must contain distinct integers \(25 appears twice\)"
+        ):
+            analytics.shift_ladder(UST, CURVE, VD, [25, 25])
+        with pytest.raises(
+            ValueError, match=r"shifts_bp must contain distinct integers \(got 10\.5\)"
+        ):
+            analytics.shift_ladder(UST, CURVE, VD, [10.5])
 
 
 class TestGovernance:
@@ -271,6 +301,23 @@ class TestGovernance:
         assert by_id["mapping"] and "create_trade" in by_id["tools_tagged"]
         by_kw = governance.aigf_lookup("audit")
         assert any(r["air_id"] == "AIR-DET-21" for r in by_kw["mapping"])
+
+    @pytest.mark.parametrize("query", ["AIR-SEC-2", "air-sec-2"])
+    def test_aigf_lookup_matches_id_queries_exactly(self, query: str) -> None:
+        result = governance.aigf_lookup(query)
+        assert [r["air_id"] for r in result["mapping"]] == ["AIR-SEC-2"]
+        assert result["ids"] == ["AIR-SEC-2"]
+
+    def test_aigf_lookup_returns_nothing_for_an_unknown_id(self) -> None:
+        result = governance.aigf_lookup("AIR-PREV-1")
+        assert result["mapping"] == []
+        assert result["ids"] == []
+        assert result["tools_tagged"] == []
+
+    @pytest.mark.parametrize("query", ["", "   "])
+    def test_aigf_lookup_rejects_empty_query(self, query: str) -> None:
+        with pytest.raises(ValueError, match="query must not be empty"):
+            governance.aigf_lookup(query)
 
     def test_verify_audit_chain_detects_tamper(self) -> None:
         rows = []

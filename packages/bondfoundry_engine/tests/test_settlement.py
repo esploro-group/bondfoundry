@@ -1,6 +1,6 @@
 """Currency-aware settlement dates for the built-in engine (#44)."""
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -57,6 +57,41 @@ def test_zero_days_and_negative_days() -> None:
     assert add_business_days(saturday, 0, SettlementCalendar.SIFMA) == saturday
     with pytest.raises(ValueError):
         add_business_days(saturday, -1, SettlementCalendar.SIFMA)
+
+
+@pytest.mark.parametrize(
+    ("calendar", "holiday"),
+    [
+        (SettlementCalendar.SIFMA, datetime(2025, 12, 25)),
+        (SettlementCalendar.TARGET2, datetime(2025, 12, 25)),
+        (SettlementCalendar.TARGET2, datetime(2025, 12, 26)),
+    ],
+)
+def test_holiday_as_datetime_is_not_a_business_day(
+    calendar: SettlementCalendar, holiday: datetime
+) -> None:
+    assert is_business_day(holiday, calendar) is False
+    assert is_business_day(holiday.date(), calendar) is False
+
+
+def test_datetime_inputs_match_date_inputs_and_return_date() -> None:
+    as_of = date(2026, 12, 24)
+    as_of_datetime = datetime(2026, 12, 24)
+    assert (
+        settlement_date(as_of_datetime, "USD")
+        == settlement_date(as_of, "USD")
+        == date(2026, 12, 28)
+    )
+    assert (
+        settlement_date(as_of_datetime, "EUR")
+        == settlement_date(as_of, "EUR")
+        == date(2026, 12, 29)
+    )
+    assert type(settlement_date(as_of_datetime)) is date
+    assert add_business_days(as_of_datetime, 0, SettlementCalendar.SIFMA) == as_of
+    assert type(add_business_days(as_of_datetime, 0, SettlementCalendar.SIFMA)) is date
+    assert add_business_days(as_of_datetime, 1, SettlementCalendar.SIFMA) == date(2026, 12, 28)
+    assert type(add_business_days(as_of_datetime, 1, SettlementCalendar.SIFMA)) is date
 
 
 async def test_rest_price_asks_for_settlement_on_unknown_currency() -> None:

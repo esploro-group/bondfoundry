@@ -7,6 +7,7 @@ Notable changes to BondFoundry. The format follows
 
 ### Added
 
+- Per-`PolicyConfig` pluggable tool-tier registry (`tool_tiers:` in `policy.yaml`, `PolicyConfig.register_tools()`, `PolicyConfig.tier_for()`, `OpContext.from_config()`), fail-closed validation against lowering built-in tiers or conflicting duplicate registrations, and `tier_source` (`"built-in"` | `"config"`) on every gate `Decision` ([#146](https://github.com/esploro-group/bondfoundry/issues/146)).
 - Built-in pricing conventions documentation (`documentation/concepts/pricing-conventions.md`),
   added to the Concepts navigation in `mkdocs.yml` and linked from
   `documentation/for-engineers/quantlib-parity.md`, detailing settlement, curves, day-count
@@ -36,6 +37,27 @@ Notable changes to BondFoundry. The format follows
 ### Fixed
 
 - The policy gate sizes a trade by the magnitude of its notional, and the MCP `create_trade` and `upload_trades_csv` tools reject a quantity or price that is negative, non-numeric, NaN or infinite before the gate runs. FIX `NewOrderSingle` validation applies the same rule to OrderQty (38) and Price (44).
+- `bondfoundry_finos.mapping.render_markdown([])` now renders zero status counts and an empty
+  table instead of falling back to the full `MAPPING`; only `None` (or omitting `rows`) uses
+  `MAPPING` (#190).
+- `load_sessions` treats an empty sessions file as no sessions instead of raising
+  `AttributeError`, and a session entry missing a required key raises `ValueError`
+  naming the key and the file instead of a bare `KeyError` (#192).
+- `bondfoundry_finos.badges.render_badge` now XML-escapes `label` and `value` before
+  inserting them into the SVG template (keeping width calculations based on the unescaped
+  text), so characters like `&`, `<`, and `>` produce well-formed SVGs (#189).
+- Eval latency scorer now decays smoothly from `0.5` at `max_ms` to `0.0` at `2 * max_ms` instead of jumping to `0.999` just over budget (#181).
+- Eval accuracy scorer matches expected tool names by exact bare or MCP-prefixed name (`.split("__")[-1] == required`) instead of `.endswith()`, so `check_policy` no longer satisfies `policy` (#182).
+- `convention_for_currency` upper-cases and strips `currency` and `sector` before lookup, so
+  `sector="corp"` no longer silently falls back to the plain USD convention and `"usd"` resolves
+  instead of raising `KeyError` (#183).
+- Notifications `DispatchResult.ok` now treats any HTTP `2xx` status (`200 <= status_code < 300`) with no transport error as successful instead of only `200`, so `202 Accepted` and `204 No Content` webhook responses are no longer misreported as failures (#184).
+- `bondfoundry-desk` reports invalid tools, dates and numbers in one line instead of a traceback, and explains how to install missing Excel and Parquet dependencies (#18).
+- Settlement date helpers treat a `datetime` input as its calendar day, so holiday calendars are no longer skipped and `add_business_days` / `settlement_date` return a plain `date` (#175).
+- Desk `aigf_lookup` matches AIGF ids exactly, so `AIR-SEC-2` no longer returns `AIR-SEC-24` and `AIR-PREV-1` returns no rows; an empty or blank query raises `ValueError: query must not be empty` (#177).
+- Desk `risk`, `scenario` and `shift_ladder` reject non-finite `notional` values (`NaN`, `Infinity`) with `ValueError: notional must be a finite number, got ...`, matching `batch_risk_rows` (#168).
+- Desk `interpolate` raises `ValueError: tenor_years must be finite and positive` for a zero, negative, `NaN` or `Infinity` tenor, instead of returning a discount factor above 1 or failing with a bare `decimal.InvalidOperation` (#169).
+- Desk `shift_ladder` rejects boolean, fractional and duplicate entries in `shifts_bp` with a `ValueError`, and the `run_shift_ladder` MCP tool rejects JSON booleans and floats for that field (#170).
 - Interpret desk zero rates as annually compounded in the QuantLib cross-check. Direct adapter callers still default to continuous compounding (#164).
 - Desk batch rows with a non-numeric or `nan` `notional`, `coupon_pct` or `face_value` report which column and value were wrong, instead of pricing to `NaN` or failing with a bare `decimal.InvalidOperation` (#158).
 - Desk `yield_from_price` rejects a clean price that is zero, negative or not finite, instead of returning a meaningless yield or a bare `decimal.InvalidOperation` (#161).

@@ -17,9 +17,9 @@ def score(case: EvalCase, payload: dict[str, Any]) -> tuple[bool, float, str]:
     notes: list[str] = []
     score = 1.0
 
-    # 1. Expected tool present?
+    # 1. Expected tool present? Match exact tool name (bare or MCP-prefixed).
     for required in expected.get("tools", []):
-        if not any(tc.get("tool", "").endswith(required) for tc in tool_calls):
+        if not any(tc.get("tool", "").split("__")[-1] == required for tc in tool_calls):
             notes.append(f"missing tool call {required!r}")
             score *= 0.5
 

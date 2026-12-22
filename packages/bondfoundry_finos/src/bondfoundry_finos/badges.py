@@ -7,6 +7,7 @@ service so badges work offline + on-prem.
 from __future__ import annotations
 
 import textwrap
+from xml.sax.saxutils import escape
 
 _TEMPLATE = textwrap.dedent(
     """\
@@ -33,8 +34,8 @@ def render_badge(label: str, value: str, *, color: str = "#4c1") -> str:
     value_w = len(value) * 7 + 10
     total_w = label_w + value_w
     return _TEMPLATE.format(
-        label=label,
-        value=value,
+        label=escape(label),
+        value=escape(value),
         color=color,
         label_w=label_w,
         value_w=value_w,

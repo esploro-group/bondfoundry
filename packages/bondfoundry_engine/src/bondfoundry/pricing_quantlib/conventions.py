@@ -80,6 +80,8 @@ _OVERRIDES_BY_SECTOR: dict[str, Convention] = {
 
 def convention_for_currency(currency: str, *, sector: str | None = None) -> Convention:
     """Return the QuantLib convention for ``currency`` (optionally per sector)."""
+    currency = currency.strip().upper()
+    sector = sector.strip().upper() if sector else None
     key = f"{currency}-{sector}" if sector else None
     if key and key in _OVERRIDES_BY_SECTOR:
         return _OVERRIDES_BY_SECTOR[key]

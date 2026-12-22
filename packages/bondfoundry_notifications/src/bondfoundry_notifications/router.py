@@ -24,7 +24,7 @@ class DispatchResult:
 
     @property
     def ok(self) -> bool:
-        return self.status_code == 200 and self.error is None
+        return 200 <= self.status_code < 300 and self.error is None
 
 
 class NotificationRouter:
