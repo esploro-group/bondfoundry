@@ -36,6 +36,8 @@ Notable changes to BondFoundry. The format follows
 
 ### Fixed
 
+- The policy gate evaluates a built-in tool at no lower than its registered tier, even
+  when the caller's `OpContext` names a lower one.
 - `load_sessions` treats an empty sessions file as no sessions instead of raising
   `AttributeError`, and a session entry missing a required key raises `ValueError`
   naming the key and the file instead of a bare `KeyError` (#192).

@@ -317,3 +317,31 @@ def test_clause_payload_has_rule_text_and_source() -> None:
     assert payload["reason"] == "MATERIALITY_OVER_THRESHOLD"
     assert "materiality" in payload["rule_text"].lower()
     assert payload["rule_source"].startswith("policy.yaml#/")
+
+
+# ---- Built-in tier floor ----------------------------------------------
+
+
+@pytest.mark.parametrize("lower", [Tier.T0, Tier.T1])
+def test_builtin_tool_tier_cannot_be_lowered_by_caller(lower: Tier) -> None:
+    # create_trade is T2 in TOOL_TIER; an OpContext claiming a lower tier
+    # must still be evaluated as T2.
+    decision = evaluate(
+        op=op("create_trade", lower, notional="5000000"),
+        actor=actor(kind="llm", role="trader"),
+        rationale=None,
+        config=cfg(),
+    )
+    assert isinstance(decision, RequireHumanApproval)
+    assert decision.tier_source == "built-in"
+
+
+def test_builtin_tool_tier_can_be_raised_by_caller() -> None:
+    # price_bond is T0; a caller asking for T1 gets the stricter role check.
+    decision = evaluate(
+        op=op("price_bond", Tier.T1),
+        actor=actor(role=None),
+        rationale=None,
+        config=cfg(),
+    )
+    assert isinstance(decision, Deny)

@@ -44,7 +44,7 @@ from decimal import Decimal
 from bondfoundry_policy.clauses import PolicyClause, PolicyReason
 from bondfoundry_policy.config import PolicyConfig
 from bondfoundry_policy.thresholds import SessionAggregateLedger
-from bondfoundry_policy.tiers import TOOL_TIER, Tier, TierSource, role_satisfies_tier
+from bondfoundry_policy.tiers import _TIER_RANK, TOOL_TIER, Tier, TierSource, role_satisfies_tier
 
 # Actor-kind constants — accept strings so the gate is decoupled from the
 # engine's own ActorKind enum.
@@ -175,7 +175,11 @@ def evaluate(
         effective_tier = config.tool_tiers[op.tool]
         tier_source: TierSource | None = "config"
     elif op.tool in TOOL_TIER:
-        effective_tier = op.tier
+        # A caller-supplied tier may raise a built-in tool's tier, never lower it.
+        builtin_tier = TOOL_TIER[op.tool]
+        effective_tier = (
+            op.tier if _TIER_RANK[op.tier] >= _TIER_RANK[builtin_tier] else builtin_tier
+        )
         tier_source = "built-in"
     else:
         effective_tier = op.tier
