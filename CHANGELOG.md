@@ -38,6 +38,9 @@ Notable changes to BondFoundry. The format follows
 
 ### Fixed
 
+- Tool allow-list (`AllowedToolSet.is_allowed`) matches exact tool names, or the bare name only under BondFoundry's own `mcp__bondfoundry__` prefix.
+- `verify_agent_chain` reports a missing database, table or hash as a failure, and opens the agent store read-only so it never creates a database file.
+- MCP schema validation enforces date formats (`as_of`, `trade_date`, `settle_date`) and rejects a zero `create_trade` quantity.
 - `A2APeer` rejects a zero or negative `max_pending` instead of creating an inbox with no size limit ([#227](https://github.com/esploro-group/bondfoundry/issues/227)).
 - `InstrumentCreate` rejects a `maturity_date` on or before `issue_date` ([#228](https://github.com/esploro-group/bondfoundry/issues/228)).
 - Notifications: Slack and Teams renderers treat a single-string `risks_addressed` as one entry instead of comma-separated letters ([#220](https://github.com/esploro-group/bondfoundry/issues/220)).

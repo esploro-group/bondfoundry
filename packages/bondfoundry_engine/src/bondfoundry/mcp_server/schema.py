@@ -20,6 +20,13 @@ _ISIN = {"type": "string", "minLength": 12, "maxLength": 12, "pattern": "^[A-Z0-
 _PORTFOLIO_ID = {"type": "string", "minLength": 3, "maxLength": 128}
 _AS_OF = {"type": "string", "format": "date"}
 _DECIMAL_STRING = {"type": "string", "pattern": "^[0-9]+(?:\\.[0-9]+)?$"}
+# Strictly positive decimal: at least one non-zero digit. Trade quantity
+# must be > 0 (``_trade_amount`` in ``tools.py``); price may be zero there,
+# so ``price`` keeps ``_DECIMAL_STRING``.
+_POSITIVE_DECIMAL_STRING = {
+    "type": "string",
+    "pattern": "^(?=[0-9.]*[1-9])[0-9]+(?:\\.[0-9]+)?$",
+}
 _RATIONALE = {"type": "string", "minLength": 20, "maxLength": 2000}
 _CITATIONS = {
     "type": "array",
@@ -70,7 +77,7 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
             "portfolio_id": _PORTFOLIO_ID,
             "isin": _ISIN,
             "side": {"type": "string", "enum": ["BUY", "SELL"]},
-            "quantity": _DECIMAL_STRING,
+            "quantity": _POSITIVE_DECIMAL_STRING,
             "price": _DECIMAL_STRING,
             "trade_date": _AS_OF,
             "settle_date": {"oneOf": [_AS_OF, {"type": "null"}]},
@@ -118,7 +125,11 @@ def validate_args(tool: str, args: dict[str, Any]) -> None:
             "install via `uv pip install jsonschema`"
         ) from exc
 
-    validator = jsonschema.Draft202012Validator(schema)
+    # Draft 2020-12 treats ``format`` as an annotation unless a FormatChecker
+    # is supplied; pass one so ``"format": "date"`` is enforced.
+    validator = jsonschema.Draft202012Validator(
+        schema, format_checker=jsonschema.Draft202012Validator.FORMAT_CHECKER
+    )
     errors = [e.message for e in validator.iter_errors(args)]
     if errors:
         raise SchemaViolation(tool, errors)

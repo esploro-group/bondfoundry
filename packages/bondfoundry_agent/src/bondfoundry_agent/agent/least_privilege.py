@@ -18,6 +18,12 @@ from dataclasses import dataclass
 
 logger = logging.getLogger("bondfoundry_agent.agent.least_privilege")
 
+# The agent registers the engine MCP server under this name (see
+# ``agent.loop.build_options``), so the Claude SDK exposes its tools as
+# ``mcp__bondfoundry__<name>``. Only that prefix maps back to a bare name.
+BONDFOUNDRY_MCP_SERVER = "bondfoundry"
+BONDFOUNDRY_TOOL_PREFIX = f"mcp__{BONDFOUNDRY_MCP_SERVER}__"
+
 
 @dataclass(frozen=True)
 class AllowedToolSet:
@@ -27,9 +33,15 @@ class AllowedToolSet:
     tools: frozenset[str]
 
     def is_allowed(self, tool: str) -> bool:
-        # Tool names in the Claude SDK are prefixed `mcp__bondfoundry__<name>`.
-        bare = tool.split("__")[-1]
-        return bare in self.tools or tool in self.tools
+        # Exact match first (covers both bare and fully-qualified entries).
+        if tool in self.tools:
+            return True
+        # Tool names in the Claude SDK are prefixed `mcp__bondfoundry__<name>`;
+        # only BondFoundry's own server prefix maps to an allowed bare name.
+        if tool.startswith(BONDFOUNDRY_TOOL_PREFIX):
+            bare = tool[len(BONDFOUNDRY_TOOL_PREFIX) :]
+            return bool(bare) and "__" not in bare and bare in self.tools
+        return False
 
     def block_reason(self, tool: str) -> str:
         return (
@@ -89,4 +101,9 @@ def compute_allowed_tools(
     return allowed
 
 
-__all__ = ["AllowedToolSet", "compute_allowed_tools"]
+__all__ = [
+    "BONDFOUNDRY_MCP_SERVER",
+    "BONDFOUNDRY_TOOL_PREFIX",
+    "AllowedToolSet",
+    "compute_allowed_tools",
+]

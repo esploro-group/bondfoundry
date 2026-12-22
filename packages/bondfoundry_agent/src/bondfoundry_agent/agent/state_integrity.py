@@ -84,11 +84,20 @@ _CHAINED_TABLES = {
 def verify_agent_chain(db_path: Path) -> list[AgentChainResult]:
     """Walk every chained table in the agent.db; return per-table results.
 
-    Tables without ``prev_hash`` / ``row_hash`` columns (older deployments)
-    return a single 'not chained' result so the operator can backfill.
+    Fails closed: the database is opened read-only and never created, so a
+    missing file reports every table as not ok. A missing table (or one
+    without ``prev_hash`` / ``row_hash`` columns) reports not ok, and a row
+    with a missing hash is treated as the first divergent row.
     """
     results: list[AgentChainResult] = []
-    cx = sqlite3.connect(db_path)
+    uri = f"{Path(db_path).resolve().as_uri()}?mode=ro"
+    try:
+        cx = sqlite3.connect(uri, uri=True)
+    except sqlite3.OperationalError:
+        return [
+            AgentChainResult(table=table, rows=0, ok=False, head_hash=None)
+            for table in _CHAINED_TABLES
+        ]
     cx.row_factory = sqlite3.Row
     try:
         for table, cols in _CHAINED_TABLES.items():
@@ -96,12 +105,12 @@ def verify_agent_chain(db_path: Path) -> list[AgentChainResult]:
                 rows = cx.execute(
                     f"SELECT *, prev_hash AS _ph, row_hash AS _rh FROM {table} ORDER BY id"
                 ).fetchall()
-            except sqlite3.OperationalError:
+            except sqlite3.DatabaseError:
                 results.append(
                     AgentChainResult(
                         table=table,
                         rows=0,
-                        ok=True,
+                        ok=False,
                         head_hash=None,
                     )
                 )
@@ -111,7 +120,8 @@ def verify_agent_chain(db_path: Path) -> list[AgentChainResult]:
             divergent: int | None = None
             for row in rows:
                 if row["_ph"] is None or row["_rh"] is None:
-                    continue
+                    divergent = row["id"]
+                    break
                 expected = compute_row_hash(prev, row, cols)
                 if row["_ph"] != prev or expected != row["_rh"]:
                     divergent = row["id"]
