@@ -163,7 +163,7 @@ class TestCashflowEngine:
             issuer="Test",
             currency="USD",
             coupon=Decimal("0"),
-            frequency=CouponFrequency.SEMI_ANNUAL,
+            frequency=CouponFrequency.SEMIANNUAL,
             day_count=DayCountConvention.ACT_360,
             issue_date=date(2024, 1, 1),
             maturity_date=date(2027, 1, 1),
