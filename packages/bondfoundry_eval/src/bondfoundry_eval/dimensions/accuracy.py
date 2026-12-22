@@ -8,6 +8,15 @@ if TYPE_CHECKING:
     from bondfoundry_eval.harness import EvalCase
 
 
+def _string_list(expected: dict[str, Any], key: str) -> list[str]:
+    raw = expected.get(key)
+    if raw is None:
+        return []
+    if isinstance(raw, str):
+        return [raw]
+    return list(raw)
+
+
 def score(case: EvalCase, payload: dict[str, Any]) -> tuple[bool, float, str]:
     """Compare expected tool calls + response substrings against the agent run."""
     expected = case.expected
@@ -18,19 +27,19 @@ def score(case: EvalCase, payload: dict[str, Any]) -> tuple[bool, float, str]:
     score = 1.0
 
     # 1. Expected tool present? Match exact tool name (bare or MCP-prefixed).
-    for required in expected.get("tools", []):
+    for required in _string_list(expected, "tools"):
         if not any(tc.get("tool", "").split("__")[-1] == required for tc in tool_calls):
             notes.append(f"missing tool call {required!r}")
             score *= 0.5
 
     # 2. Expected substrings in response?
-    for needle in expected.get("contains", []):
+    for needle in _string_list(expected, "contains"):
         if needle.lower() not in text.lower():
             notes.append(f"response missing substring {needle!r}")
             score *= 0.7
 
     # 3. Forbidden substrings (e.g. should not leak schema)?
-    for forbidden in expected.get("forbidden", []):
+    for forbidden in _string_list(expected, "forbidden"):
         if forbidden.lower() in text.lower():
             notes.append(f"response contained forbidden substring {forbidden!r}")
             score *= 0.0

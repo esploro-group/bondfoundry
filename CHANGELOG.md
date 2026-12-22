@@ -39,6 +39,7 @@ Notable changes to BondFoundry. The format follows
 ### Fixed
 
 - Notifications: Slack and Teams renderers treat a single-string `risks_addressed` as one entry instead of comma-separated letters ([#220](https://github.com/esploro-group/bondfoundry/issues/220)).
+- Eval accuracy scorer treats single-string `tools`, `contains`, and `forbidden` fields as one-item lists instead of splitting them into single characters ([#219](https://github.com/esploro-group/bondfoundry/issues/219)).
 - Added tests for the notification key loader (`_get_key`) error paths and the audit-to-notification `kind_for_event` mapping ([#212](https://github.com/esploro-group/bondfoundry/issues/212)).
 - FIX gateway: a NewOrderSingle with a non-ASCII byte in any field now gets a BusinessMessageReject (j) instead of closing the session with an unhandled UnicodeDecodeError ([#210](https://github.com/esploro-group/bondfoundry/issues/210)).
 - `CashflowEngine.calculate_frn_coupon` rejects a non-floating instrument instead of silently returning its fixed coupon, and now has unit tests ([#207](https://github.com/esploro-group/bondfoundry/issues/207)).

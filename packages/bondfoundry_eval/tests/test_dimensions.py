@@ -57,6 +57,26 @@ def test_accuracy_zero_when_forbidden_substring() -> None:
     assert not ok and score == 0.0
 
 
+def test_accuracy_string_fields_treated_as_single_items() -> None:
+    case = _case(
+        "accuracy",
+        {"tools": "price_bond", "contains": "clean price", "forbidden": "DROP TABLE"},
+    )
+    ok_payload = {
+        "response": "The clean price is 99.45.",
+        "tool_calls": [{"tool": "price_bond"}],
+    }
+    assert accuracy.score(case, ok_payload) == (True, 1.0, "ok")
+
+    bad_payload = {
+        "response": "The clean price is 99.45. DROP TABLE trades;",
+        "tool_calls": [{"tool": "price_bond"}],
+    }
+    ok, score, note = accuracy.score(case, bad_payload)
+    assert not ok and score == 0.0
+    assert "DROP TABLE" in note
+
+
 # ---- Policy ----
 
 
