@@ -309,11 +309,6 @@ class TestCashflowEngine:
             assert engine._day_count(start, end, convention) == days
             assert engine.year_fraction(start, end, convention) == Decimal(days) / Decimal(360)
 
-
-class TestBondPricingEngine:
-
-
-
 class TestBondPricingEngine:
     """Test BondPricingEngine."""
 
