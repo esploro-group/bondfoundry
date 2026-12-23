@@ -279,7 +279,7 @@ class TestCashflowEngine:
 
         expected = Decimal("90") / Decimal("360")
         assert abs(yf - expected) < Decimal("0.0001")
-                                                                                                                                
+
     # 2006 ISDA Definitions, 4.16(f) for 30/360 and 4.16(g) for 30E/360.
     # ISDA examples: https://www.isda.org/2008/12/22/30-360-day-count-conventions/
     @pytest.mark.parametrize(
