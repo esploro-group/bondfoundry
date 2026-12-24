@@ -99,6 +99,12 @@ def build_options(
         "url": settings.engine_mcp_url,
         "headers": engine_mcp_headers(llm_actor_id, tenant_id),
     }
+    # The SDK's CLI subprocess reads ANTHROPIC_API_KEY from its environment.
+    # Hand it over explicitly so a key loaded from ANTHROPIC_API_KEY_FILE works.
+    env: dict[str, str] = {}
+    api_key = settings.anthropic_api_key
+    if api_key is not None and api_key.get_secret_value():
+        env["ANTHROPIC_API_KEY"] = api_key.get_secret_value()
     return ClaudeAgentOptions(
         system_prompt=system_prompt,
         mcp_servers={"bondfoundry": mcp_server},
@@ -109,6 +115,7 @@ def build_options(
         permission_mode="bypassPermissions",
         max_turns=20,
         include_partial_messages=False,
+        env=env,
     )
 
 

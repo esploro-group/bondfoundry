@@ -3,6 +3,9 @@
 import pytest
 from bondfoundry.config import Settings, get_settings
 
+# Production refuses the built-in database default, so prod tests name their own.
+FAKE_PROD_DATABASE_URL = "postgresql+asyncpg://bondfoundry:fake-test-password@db.example.com/bf"
+
 
 class TestSettings:
     """Tests for Settings class."""
@@ -31,6 +34,7 @@ class TestSettings:
     def test_production_requires_session_secret(self, monkeypatch):
         """Production refuses to start without a 32-byte+ session secret."""
         monkeypatch.setenv("BONDFOUNDRY_ENV", "prod")
+        monkeypatch.setenv("DATABASE_URL", FAKE_PROD_DATABASE_URL)
         monkeypatch.setenv("BONDFOUNDRY_SESSION_SECRET", "too-short")
         with pytest.raises(ValueError, match="BONDFOUNDRY_SESSION_SECRET"):
             Settings(_env_file=None, cors_origins="https://app.example.com")
@@ -51,6 +55,7 @@ class TestSettings:
     @pytest.mark.parametrize("env", ["dev", "staging", "prod", "production"])
     def test_environment(self, monkeypatch: pytest.MonkeyPatch, env: str) -> None:
         monkeypatch.setenv("BONDFOUNDRY_SESSION_SECRET", "x" * 64)
+        monkeypatch.setenv("DATABASE_URL", FAKE_PROD_DATABASE_URL)
         monkeypatch.setenv("BONDFOUNDRY_ENV", env)
         settings = Settings(_env_file=None, cors_origins="https://app.example.com")
         assert settings.environment == ("prod" if env == "production" else env)
@@ -70,7 +75,7 @@ class TestSettings:
             database_max_overflow=20,
         )
 
-        assert "asyncpg" in settings.database_url
+        assert "asyncpg" in settings.database_url.get_secret_value()
         assert settings.database_pool_size == 10
         assert settings.database_max_overflow == 20
 

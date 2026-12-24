@@ -1,7 +1,8 @@
 """Per-tenant notification channel registry.
 
-Webhook URLs are encrypted at rest with ``BONDFOUNDRY_NOTIFICATIONS_KEY``
-(Fernet). The dispatcher decrypts in memory only at send time; the URL
+Webhook URLs are encrypted at rest (Fernet) with
+``BONDFOUNDRY_NOTIFICATIONS_KEY``, or the file
+``BONDFOUNDRY_NOTIFICATIONS_KEY_FILE`` names. The dispatcher decrypts in memory only at send time; the URL
 never lands in logs or audit rows.
 
 The dispatcher is configurable per tenant + channel type so adopters
@@ -12,10 +13,10 @@ another.
 from __future__ import annotations
 
 import base64
-import os
 from dataclasses import dataclass, field
 from enum import Enum
 
+from bondfoundry_authlib.secret_files import read_secret
 from cryptography.fernet import Fernet
 
 from .events import NotificationKind
@@ -36,11 +37,11 @@ class ChannelConfig:
 
 
 def _get_key() -> bytes:
-    raw = os.environ.get("BONDFOUNDRY_NOTIFICATIONS_KEY")
+    raw = read_secret("BONDFOUNDRY_NOTIFICATIONS_KEY")
     if not raw:
         raise RuntimeError(
-            "BONDFOUNDRY_NOTIFICATIONS_KEY is required (32 random bytes, base64). "
-            "Generate one with: openssl rand -base64 32"
+            "BONDFOUNDRY_NOTIFICATIONS_KEY (or BONDFOUNDRY_NOTIFICATIONS_KEY_FILE) is "
+            "required (32 random bytes, base64). Generate one with: openssl rand -base64 32"
         )
     try:
         decoded = base64.urlsafe_b64decode(raw)

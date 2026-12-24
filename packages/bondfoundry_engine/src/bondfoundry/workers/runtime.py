@@ -30,9 +30,13 @@ def control_plane() -> NoReturn:
     # Optional HA: when DATABASE_URL is set + BONDFOUNDRY_LEADER_ELECTION=true,
     # block on a Postgres advisory lock so only one control plane serves.
     if os.environ.get("BONDFOUNDRY_LEADER_ELECTION", "false").lower() == "true":
-        database_url = os.environ.get("DATABASE_URL")
+        from bondfoundry_authlib.secret_files import read_secret
+
+        database_url = read_secret("DATABASE_URL")
         if not database_url:
-            raise RuntimeError("BONDFOUNDRY_LEADER_ELECTION=true requires DATABASE_URL")
+            raise RuntimeError(
+                "BONDFOUNDRY_LEADER_ELECTION=true requires DATABASE_URL (or DATABASE_URL_FILE)"
+            )
         from .leader_lock import acquire_leader_lock
 
         acquire_leader_lock(database_url)

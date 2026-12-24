@@ -17,13 +17,13 @@ The cookie is HttpOnly + Secure (in prod) + SameSite=Lax.
 from __future__ import annotations
 
 import logging
-import os
 from dataclasses import asdict
 
 from fastapi import HTTPException, Request, Response
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from bondfoundry_authlib.oidc import OIDCSession
+from bondfoundry_authlib.secret_files import read_secret
 
 logger = logging.getLogger("bondfoundry_authlib.sessions")
 
@@ -34,17 +34,21 @@ DEFAULT_MAX_AGE_SECONDS = 8 * 60 * 60  # 8 hours; a workday
 def _serializer() -> URLSafeTimedSerializer:
     """Lazy-load the serializer using ``BONDFOUNDRY_SESSION_SECRET``.
 
+    The secret can also come from the file ``BONDFOUNDRY_SESSION_SECRET_FILE``
+    names (see :mod:`bondfoundry_authlib.secret_files`).
+
     Rotate the secret to invalidate every active session (deploy a new
     value + restart). Generate one with::
 
         python -c "import secrets; print(secrets.token_hex(32))"
     """
-    secret = os.environ.get("BONDFOUNDRY_SESSION_SECRET", "")
+    secret = read_secret("BONDFOUNDRY_SESSION_SECRET")
     if not secret:
         raise RuntimeError(
             "BONDFOUNDRY_SESSION_SECRET not set. Generate one with "
             "`python -c 'import secrets; print(secrets.token_hex(32))'` "
-            "and add it to your .env. Rotate to log everyone out."
+            "and add it to your .env, or put it in a file and set "
+            "BONDFOUNDRY_SESSION_SECRET_FILE. Rotate to log everyone out."
         )
     return URLSafeTimedSerializer(secret, salt="bondfoundry-session")
 

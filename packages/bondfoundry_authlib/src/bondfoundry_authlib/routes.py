@@ -35,6 +35,7 @@ from bondfoundry_authlib.oidc import (
     load_oidc_config,
     oauth_client,
 )
+from bondfoundry_authlib.secret_files import read_secret
 from bondfoundry_authlib.sessions import (
     DEFAULT_MAX_AGE_SECONDS,
     clear_session_cookie,
@@ -50,7 +51,7 @@ STATE_TTL_SECONDS = 600  # 10 minutes
 
 
 def _state_serializer() -> URLSafeTimedSerializer:
-    secret = os.environ.get("BONDFOUNDRY_SESSION_SECRET", "")
+    secret = read_secret("BONDFOUNDRY_SESSION_SECRET")
     if not secret:
         raise HTTPException(
             status_code=500,

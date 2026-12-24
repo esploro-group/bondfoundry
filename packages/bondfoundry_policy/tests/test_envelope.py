@@ -99,3 +99,19 @@ def test_unknown_sig_version_rejected() -> None:
 def test_malformed_sig_field_rejected() -> None:
     bad = {**_env(), "sig": "not-a-real-sig"}
     assert verify_envelope(bad) is False
+
+
+def test_session_secret_fallback_from_file(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A session secret supplied only as a mounted file still signs envelopes (#60)."""
+    path = tmp_path / "session"
+    path.write_text("fake-file-session-secret-0123456789abcdef0123456789abcdef\n")
+    monkeypatch.delenv("BONDFOUNDRY_ENVELOPE_SECRET", raising=False)
+    monkeypatch.delenv("BONDFOUNDRY_SESSION_SECRET", raising=False)
+    monkeypatch.setenv("BONDFOUNDRY_SESSION_SECRET_FILE", str(path))
+    assert verify_envelope(sign_envelope(_env())) is True
+
+
+def test_envelope_secret_missing_file_raises(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BONDFOUNDRY_ENVELOPE_SECRET_FILE", str(tmp_path / "missing"))
+    with pytest.raises(RuntimeError, match="BONDFOUNDRY_ENVELOPE_SECRET_FILE"):
+        sign_envelope(_env())

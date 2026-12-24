@@ -24,7 +24,7 @@ class Database:
         """Get or create database engine."""
         if self._engine is None:
             # Convert postgresql:// to postgresql+asyncpg://
-            database_url = self.settings.database_url
+            database_url = self.settings.database_url.get_secret_value()
             if database_url.startswith("postgresql://"):
                 database_url = database_url.replace("postgresql://", "postgresql+asyncpg://")
 

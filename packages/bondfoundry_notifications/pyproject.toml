@@ -22,6 +22,7 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
+    "bondfoundry-authlib>=0.3.0,<0.4.0",
     "httpx>=0.27",
     "asyncpg>=0.29",
     "cryptography>=42",

@@ -7,7 +7,9 @@ a fake approval to its human operator.
 
 We sign every envelope with HMAC-SHA256 keyed by ``BONDFOUNDRY_ENVELOPE_SECRET``
 (falling back to ``BONDFOUNDRY_SESSION_SECRET`` so adopters don't have
-to manage two keys). The agent service verifies on receipt; unsigned
+to manage two keys). Either can also come from a mounted file named by
+``<NAME>_FILE`` when ``bondfoundry_authlib`` is installed, as it is in the
+engine and agent services. The agent service verifies on receipt; unsigned
 or wrong-sig envelopes are dropped and logged as suspected spoofs.
 
 The signed payload is the canonical JSON of the envelope minus the
@@ -29,12 +31,27 @@ SIG_KEY = "sig"
 SIG_VERSION = "v1"
 
 
+def _env_secret(name: str) -> str:
+    """Read ``name`` with ``<name>_FILE`` support when bondfoundry_authlib is present.
+
+    bondfoundry-policy keeps no runtime dependency on the auth library, so a
+    standalone install reads the environment only, and refuses a ``_FILE``
+    variable it cannot honour instead of ignoring it.
+    """
+    try:
+        from bondfoundry_authlib.secret_files import read_secret
+    except ImportError:
+        if os.environ.get(name + "_FILE"):
+            raise RuntimeError(
+                f"{name}_FILE is set but bondfoundry-authlib, which reads secret files, "
+                "is not installed"
+            ) from None
+        return os.environ.get(name, "")
+    return read_secret(name)
+
+
 def _signing_key() -> bytes:
-    secret = (
-        os.environ.get("BONDFOUNDRY_ENVELOPE_SECRET")
-        or os.environ.get("BONDFOUNDRY_SESSION_SECRET")
-        or ""
-    )
+    secret = _env_secret("BONDFOUNDRY_ENVELOPE_SECRET") or _env_secret("BONDFOUNDRY_SESSION_SECRET")
     if not secret:
         raise RuntimeError(
             "BONDFOUNDRY_ENVELOPE_SECRET (or BONDFOUNDRY_SESSION_SECRET) "

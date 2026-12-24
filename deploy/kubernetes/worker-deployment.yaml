@@ -19,6 +19,16 @@ spec:
         app.kubernetes.io/component: worker
     spec:
       serviceAccountName: bondfoundry
+      securityContext:
+        fsGroup: 1000
+      volumes:
+        # Create the bondfoundry-secrets Secret yourself: see
+        # deploy/kubernetes/examples/secrets/. Files are mode 0440 and owned by
+        # group 1000 (fsGroup), so the non-root container user can read them.
+        - name: bondfoundry-secrets
+          secret:
+            secretName: bondfoundry-secrets
+            defaultMode: 0440
       containers:
         - name: worker
           image: bondfoundry/api:latest
@@ -27,8 +37,20 @@ spec:
           envFrom:
             - configMapRef:
                 name: bondfoundry-config
-            - secretRef:
-                name: bondfoundry-secrets
+          env:
+            # Secrets are read from files in the mounted bondfoundry-secrets
+            # volume, not from environment variables. Add a <NAME>_FILE entry
+            # here for every other key you put in the Secret (for example
+            # BONDFOUNDRY_OIDC_CLIENT_SECRET_FILE). See
+            # documentation/operations/secrets.md.
+            - name: DATABASE_URL_FILE
+              value: /run/secrets/bondfoundry/DATABASE_URL
+            - name: BONDFOUNDRY_SESSION_SECRET_FILE
+              value: /run/secrets/bondfoundry/BONDFOUNDRY_SESSION_SECRET
+          volumeMounts:
+            - name: bondfoundry-secrets
+              mountPath: /run/secrets/bondfoundry
+              readOnly: true
           resources:
             requests:
               memory: "256Mi"
