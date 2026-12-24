@@ -219,7 +219,13 @@ def load_battery(path: Path) -> list[EvalCase]:
         raise ValueError(f"{path}: expected a mapping with a 'cases' list")
     cases: list[EvalCase] = []
     seen_ids: set[str] = set()
-    for item in data["cases"]:
+    for index, item in enumerate(data["cases"], start=1):
+        if not isinstance(item, dict):
+            raise ValueError(f"{path}: case #{index} must be a mapping")
+        label = item.get("id", f"#{index}")
+        for key in ("id", "dimension", "prompt"):
+            if key not in item:
+                raise ValueError(f"{path}: case {label} is missing {key!r}")
         case_id = str(item["id"])
         if case_id in seen_ids:
             raise ValueError(f"{path}: duplicate eval case id {case_id!r}")

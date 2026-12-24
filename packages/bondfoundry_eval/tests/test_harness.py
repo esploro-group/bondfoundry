@@ -60,6 +60,32 @@ def test_load_battery_valid_two_cases_preserves_order(tmp_path: Path) -> None:
     assert [c.prompt for c in cases] == ["first", "second"]
 
 
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("id: a1, prompt: hi", "case a1 is missing 'dimension'"),
+        ("id: a1, dimension: policy", "case a1 is missing 'prompt'"),
+        ("dimension: policy, prompt: hi", "case #1 is missing 'id'"),
+    ],
+)
+def test_load_battery_names_the_case_missing_a_field(
+    tmp_path: Path, case: str, message: str
+) -> None:
+    battery = tmp_path / "broken.yaml"
+    battery.write_text(f"cases:\n  - {{{case}}}\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match=rf"broken\.yaml: {message}"):
+        load_battery(battery)
+
+
+def test_load_battery_rejects_a_case_that_is_not_a_mapping(tmp_path: Path) -> None:
+    battery = tmp_path / "broken.yaml"
+    battery.write_text("cases:\n  - just-a-string\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match=r"broken\.yaml: case #1 must be a mapping"):
+        load_battery(battery)
+
+
 @pytest.mark.parametrize("concurrency", [0, -1, True, 1.5])
 def test_run_battery_rejects_bad_concurrency(concurrency: object) -> None:
     case = EvalCase(id="a", dimension="latency", prompt="hi")
