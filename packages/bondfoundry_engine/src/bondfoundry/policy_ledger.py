@@ -200,7 +200,7 @@ def build_ledger_store(settings: Settings | None = None) -> LedgerStore:
     if choice != "database":
         raise ValueError(f"{LEDGER_STORE_ENV} must be 'database' or 'memory', not {choice!r}")
     logger.info("Policy ledger: database (policy_ledger_entries)")
-    return SqlLedgerStore(settings.database_url)
+    return SqlLedgerStore(settings.database_url.get_secret_value())
 
 
 _ledger: SessionAggregateLedger | None = None

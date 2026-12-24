@@ -52,3 +52,19 @@ def test_kind_for_event_maps_all_known_audit_events() -> None:
 def test_kind_for_event_returns_none_for_unknown_or_empty() -> None:
     assert kind_for_event("TRADE_BOOKED") is None
     assert kind_for_event("") is None
+
+
+def test_get_key_from_file(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """BONDFOUNDRY_NOTIFICATIONS_KEY_FILE wins and its trailing newline is stripped (#60)."""
+    key = base64.urlsafe_b64encode(b"\x01" * 32).decode()
+    path = tmp_path / "notifications-key"
+    path.write_text(key + "\n")
+    monkeypatch.setenv("BONDFOUNDRY_NOTIFICATIONS_KEY", "abc")
+    monkeypatch.setenv("BONDFOUNDRY_NOTIFICATIONS_KEY_FILE", str(path))
+    assert _get_key() == key.encode()
+
+
+def test_get_key_missing_file_raises(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BONDFOUNDRY_NOTIFICATIONS_KEY_FILE", str(tmp_path / "missing"))
+    with pytest.raises(RuntimeError, match="does not exist"):
+        _get_key()

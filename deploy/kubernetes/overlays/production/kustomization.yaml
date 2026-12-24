@@ -54,30 +54,10 @@ configMapGenerator:
       - DISABLE_DOCS_IN_PRODUCTION=true
       - METRICS_ENABLED=true
 
-# Note: Secrets should be managed externally using:
-# - Sealed Secrets (bitnami-labs/sealed-secrets)
-# - External Secrets Operator (external-secrets/external-secrets)
-# - AWS Secrets Manager / HashiCorp Vault integration
-#
-# Example with External Secrets Operator:
-# ---
-# apiVersion: external-secrets.io/v1beta1
-# kind: ExternalSecret
-# metadata:
-#   name: bondfoundry-secrets
-# spec:
-#   refreshInterval: 1h
-#   secretStoreRef:
-#     name: aws-secrets-manager
-#     kind: ClusterSecretStore
-#   target:
-#     name: bondfoundry-secrets
-#   data:
-#     - secretKey: DATABASE_URL
-#       remoteRef:
-#         key: bondfoundry/production
-#         property: DATABASE_URL
-#     - secretKey: BONDFOUNDRY_SESSION_SECRET
-#       remoteRef:
-#         key: bondfoundry/production
-#         property: BONDFOUNDRY_SESSION_SECRET
+# Secrets are not part of this overlay or the base. Create the
+# bondfoundry-secrets Secret with your secret manager, for example the
+# External Secrets Operator example in
+# deploy/kubernetes/examples/secrets/external-secret.yaml, Sealed Secrets, or
+# a Vault / cloud secret manager integration. The deployments mount it as
+# files and read each key through <NAME>_FILE; see
+# documentation/operations/secrets.md.

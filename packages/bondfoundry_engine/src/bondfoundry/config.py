@@ -3,6 +3,12 @@
 All BondFoundry settings live in BONDFOUNDRY_* env vars (see
 ``.env.example``). The shared session secret is also read by
 ``bondfoundry_authlib``; engine code never touches it directly.
+
+Secret fields are ``SecretStr`` so they never show up in ``repr``, logs or
+``model_dump``; call ``.get_secret_value()`` at the point of use. Each one
+can also be supplied as ``<NAME>_FILE`` (the path of a mounted file), which
+wins over ``<NAME>`` when both are set. See
+``documentation/operations/secrets.md``.
 """
 
 from __future__ import annotations
@@ -13,8 +19,27 @@ from typing import Annotated
 
 from bondfoundry_authlib import Environment
 from bondfoundry_authlib import environment as parse_environment
-from pydantic import BeforeValidator, Field, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from bondfoundry_authlib.settings_source import SecretFileSettingsSource
+from pydantic import BeforeValidator, Field, SecretStr, model_validator
+from pydantic_settings import (
+    BaseSettings,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
+
+# Local-development default. Production refuses it (and any URL that keeps
+# the stock ``postgres`` password); see ``validate_production_settings``.
+DEFAULT_DATABASE_URL = "postgresql+asyncpg://postgres:postgres@localhost:5432/bondfoundry"
+_DEFAULT_DATABASE_PASSWORD = "postgres"
+
+
+def _uses_default_password(url: str) -> bool:
+    try:
+        return make_url(url).password == _DEFAULT_DATABASE_PASSWORD
+    except ArgumentError:
+        return False
 
 
 class Settings(BaseSettings):
@@ -30,7 +55,7 @@ class Settings(BaseSettings):
     log_json: bool = True
 
     # ---- Database ---------------------------------------------------
-    database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/bondfoundry"
+    database_url: SecretStr = SecretStr(DEFAULT_DATABASE_URL)
     database_pool_size: int = 5
     database_max_overflow: int = 10
 
@@ -78,15 +103,43 @@ class Settings(BaseSettings):
     max_csv_rows: int = 10000
 
     # ---- Auth shared with bondfoundry_authlib (validated at startup) -
-    session_secret: str = Field(default="", validation_alias="BONDFOUNDRY_SESSION_SECRET")
+    session_secret: SecretStr = Field(
+        default=SecretStr(""), validation_alias="BONDFOUNDRY_SESSION_SECRET"
+    )
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        # <NAME>_FILE sits above the environment, so a mounted file wins.
+        return (
+            init_settings,
+            SecretFileSettingsSource(settings_cls),
+            env_settings,
+            dotenv_settings,
+            file_secret_settings,
+        )
 
     @model_validator(mode="after")
     def validate_production_settings(self) -> Settings:
         if self.is_production:
-            if not self.session_secret or len(self.session_secret) < 32:
+            database_url = self.database_url.get_secret_value()
+            if database_url == DEFAULT_DATABASE_URL or _uses_default_password(database_url):
                 raise ValueError(
-                    "BONDFOUNDRY_SESSION_SECRET must be set to a 32-byte+ "
-                    "value in production. Generate with: "
+                    "DATABASE_URL uses the built-in default postgres password, which "
+                    "production refuses. Set DATABASE_URL (or DATABASE_URL_FILE) to a "
+                    "database user with its own password."
+                )
+            session_secret = self.session_secret.get_secret_value()
+            if not session_secret or len(session_secret) < 32:
+                raise ValueError(
+                    "BONDFOUNDRY_SESSION_SECRET (or BONDFOUNDRY_SESSION_SECRET_FILE) "
+                    "must be set to a 32-byte+ value in production. Generate with: "
                     "python -c 'import secrets; print(secrets.token_hex(32))'"
                 )
             if self.cors_origins == "*":

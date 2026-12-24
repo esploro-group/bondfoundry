@@ -8,8 +8,9 @@ from typing import Annotated
 
 from bondfoundry_authlib import Environment
 from bondfoundry_authlib import environment as parse_environment
-from pydantic import AliasChoices, BeforeValidator, Field
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from bondfoundry_authlib.settings_source import SecretFileSettingsSource
+from pydantic import AliasChoices, BeforeValidator, Field, SecretStr
+from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
 
 class AgentSettings(BaseSettings):
@@ -35,6 +36,28 @@ class AgentSettings(BaseSettings):
         default="dev",
         validation_alias=AliasChoices("BONDFOUNDRY_ENV", "BONDFOUNDRY_AGENT_ENVIRONMENT"),
     )
+
+    # Passed to the Claude Agent SDK subprocess. SecretStr keeps it out of
+    # repr and logs; ANTHROPIC_API_KEY_FILE (a mounted file) wins over the
+    # plain variable when both are set.
+    anthropic_api_key: SecretStr | None = Field(default=None, validation_alias="ANTHROPIC_API_KEY")
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        return (
+            init_settings,
+            SecretFileSettingsSource(settings_cls),
+            env_settings,
+            dotenv_settings,
+            file_secret_settings,
+        )
 
 
 def load_agent_settings() -> AgentSettings:

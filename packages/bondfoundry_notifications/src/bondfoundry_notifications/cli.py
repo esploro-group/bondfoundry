@@ -19,6 +19,7 @@ from typing import Any
 
 import asyncpg
 import click
+from bondfoundry_authlib.secret_files import read_secret
 
 from .channels import EncryptedChannelStore
 from .events import NotificationEvent, kind_for_event
@@ -144,8 +145,9 @@ def _listener_factory(
 @click.command()
 @click.option(
     "--database-url",
-    default=lambda: os.environ.get("DATABASE_URL"),
-    help="Postgres URL (asyncpg-compatible, no +asyncpg suffix).",
+    default=lambda: read_secret("DATABASE_URL") or None,
+    help="Postgres URL (asyncpg-compatible, no +asyncpg suffix). Defaults to "
+    "DATABASE_URL, or the file DATABASE_URL_FILE names.",
 )
 @click.option(
     "--include-payload/--no-include-payload",
@@ -165,7 +167,7 @@ def run_dispatcher(database_url: str | None, include_payload: bool) -> None:
     except Exception:
         pass
     if not database_url:
-        raise click.ClickException("DATABASE_URL required")
+        raise click.ClickException("DATABASE_URL (or DATABASE_URL_FILE) required")
     url = database_url.replace("postgresql+asyncpg://", "postgresql://")
     asyncio.run(_serve(url, include_payload))
 

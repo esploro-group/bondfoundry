@@ -47,6 +47,7 @@ from bondfoundry_authlib.backend import (
     register_auth_backend,
 )
 from bondfoundry_authlib.jwks import JWKSCache, validate_with_rotation
+from bondfoundry_authlib.secret_files import read_secret
 
 logger = logging.getLogger("bondfoundry_authlib.oidc")
 
@@ -57,7 +58,8 @@ class OIDCConfig:
 
     issuer: str
     client_id: str
-    client_secret: str
+    # Kept out of repr so logging the config never prints the secret.
+    client_secret: str = field(repr=False)
     redirect_uri: str
     scopes: list[str] = field(default_factory=lambda: ["openid", "profile", "email"])
     actor_claim: str = "sub"
@@ -94,7 +96,7 @@ def load_oidc_config() -> OIDCConfig:
     """Load OIDC config from env. Raises if anything required is missing."""
     issuer = os.environ.get("BONDFOUNDRY_OIDC_ISSUER", "")
     client_id = os.environ.get("BONDFOUNDRY_OIDC_CLIENT_ID", "")
-    client_secret = os.environ.get("BONDFOUNDRY_OIDC_CLIENT_SECRET", "")
+    client_secret = read_secret("BONDFOUNDRY_OIDC_CLIENT_SECRET")
     redirect_uri = os.environ.get("BONDFOUNDRY_OIDC_REDIRECT_URI", "")
     missing = [
         name

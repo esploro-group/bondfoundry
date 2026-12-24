@@ -6,7 +6,9 @@ namespace: bondfoundry
 resources:
   - namespace.yaml
   - configmap.yaml
-  - secret.yaml
+  # No Secret here on purpose: shipping placeholder credentials meant
+  # `kubectl apply -k` deployed them. Create bondfoundry-secrets with your
+  # secret manager; see examples/secrets/ and documentation/operations/secrets.md.
   - api-deployment.yaml
   - worker-deployment.yaml
   - ingress.yaml

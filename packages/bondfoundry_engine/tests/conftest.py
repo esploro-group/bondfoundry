@@ -72,9 +72,10 @@ def migrated_api_url(api_database_url: str) -> Iterator[str]:
     so it is never migrated here; that path keeps its previous behaviour.
     """
     from bondfoundry.config import get_settings
+    from pydantic import SecretStr
 
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(get_settings(), "database_url", api_database_url)
+        patch.setattr(get_settings(), "database_url", SecretStr(api_database_url))
         if os.getenv("DATABASE_URL"):
             from alembic import command
             from alembic.config import Config

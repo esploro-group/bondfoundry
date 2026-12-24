@@ -146,7 +146,7 @@ kubectl create secret generic bondfoundry-secrets \
   --from-literal=API_KEYS='key1,key2'
 ```
 
-Or use External Secrets Operator for AWS Secrets Manager integration (see `deploy/kubernetes/overlays/production/kustomization.yaml`).
+Or use External Secrets Operator for AWS Secrets Manager integration (see `deploy/kubernetes/examples/secrets/external-secret.yaml`). The base manifests do not create this Secret; they mount it as files and read each key through `<NAME>_FILE` (see `documentation/operations/secrets.md`).
 
 ### Deploy to Staging
 

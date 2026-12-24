@@ -23,11 +23,13 @@ spec:
         imagePullPolicy: Always
         command: ["alembic", "upgrade", "head"]
         env:
-        - name: DATABASE_URL
-          valueFrom:
-            secretKeyRef:
-              name: bondfoundry-secrets
-              key: DATABASE_URL
+        # Read from the mounted Secret file, not an environment variable.
+        - name: DATABASE_URL_FILE
+          value: /run/secrets/bondfoundry/DATABASE_URL
+        volumeMounts:
+        - name: bondfoundry-secrets
+          mountPath: /run/secrets/bondfoundry
+          readOnly: true
         resources:
           limits:
             cpu: 500m
@@ -42,3 +44,11 @@ spec:
           allowPrivilegeEscalation: false
       securityContext:
         fsGroup: 1000
+      volumes:
+      - name: bondfoundry-secrets
+        secret:
+          secretName: bondfoundry-secrets
+          defaultMode: 0440
+          items:
+          - key: DATABASE_URL
+            path: DATABASE_URL

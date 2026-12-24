@@ -216,6 +216,7 @@ nav:
     - Incident playbook: operations/incident-playbook.md
     - Audit season: operations/audit-season.md
     - Backup &amp; restore: operations/backup-and-restore.md
+    - Secrets: operations/secrets.md
     - Secret rotation: operations/secret-rotation.md
   - Policy library:
     - Overview: policy-library/overview.md

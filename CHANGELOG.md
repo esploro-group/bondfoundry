@@ -178,6 +178,18 @@ Notable changes to BondFoundry. The format follows
 
 ### Security
 
+- Every secret (`DATABASE_URL`, `BONDFOUNDRY_SESSION_SECRET`, `BONDFOUNDRY_ENVELOPE_SECRET`,
+  `BONDFOUNDRY_OIDC_CLIENT_SECRET`, `ANTHROPIC_API_KEY`, `BONDFOUNDRY_NOTIFICATIONS_KEY`)
+  can be read from a mounted file named by `<NAME>_FILE`; the file wins when both are set,
+  and a missing, unreadable or empty file stops the service instead of falling back. Engine
+  and agent settings hold secrets as `SecretStr`, so they stay out of `repr` and logs.
+  `BONDFOUNDRY_ENV=prod` now refuses the built-in `DATABASE_URL` or any URL with the stock
+  `postgres` password. `deploy/kubernetes/secret.yaml` is removed: `kubectl apply -k
+  deploy/kubernetes/` no longer creates a Secret with placeholder values, and the API,
+  worker and migration manifests mount `bondfoundry-secrets` as files (`fsGroup: 1000`).
+  Create that Secret yourself; see `deploy/kubernetes/examples/secrets/` and
+  `documentation/operations/secrets.md`
+  ([#60](https://github.com/esploro-group/bondfoundry/issues/60)).
 - The reports and positions REST endpoints are now scoped to the caller's tenant and
   portfolio role ([#3](https://github.com/esploro-group/bondfoundry/issues/3)). Reading or
   listing another tenant's report, or naming another tenant's portfolio, returns 404.

@@ -58,10 +58,15 @@ docker compose run --rm --no-deps --user 0 -v "$PWD/data:/old:ro" agent \
 
 ### Quick Start
 
-1. **Create secrets** (update values first):
+1. **Create the `bondfoundry-secrets` Secret**. The base does not ship one, so
+   placeholder credentials can't be deployed by accident. Use your secret
+   manager (see `kubernetes/examples/secrets/external-secret.yaml` for an
+   External Secrets Operator example), or on a local cluster:
    ```bash
-   # Edit secret.yaml with your actual credentials
-   vim deploy/kubernetes/secret.yaml
+   cd deploy/kubernetes/examples/secrets/local
+   mkdir -p secrets   # git-ignored; write DATABASE_URL and BONDFOUNDRY_SESSION_SECRET here
+   kubectl apply -k .
+   cd -
    ```
 
 2. **Apply manifests**:
@@ -91,16 +96,19 @@ Environment-specific configuration:
 | `RATE_LIMIT_RPM` | Requests per minute | `100` |
 | `METRICS_ENABLED` | Enable Prometheus metrics | `true` |
 
-#### Secrets (`secret.yaml`)
+#### Secrets (`bondfoundry-secrets`, created by you)
 
-Sensitive configuration (base64 encoded in production):
+The deployments mount the Secret read-only at `/run/secrets/bondfoundry`
+(mode `0440`, `fsGroup: 1000` for the non-root user) and read each key
+through `<NAME>_FILE`, not as an environment variable:
 
-| Variable | Description |
-|----------|-------------|
-| `DATABASE_URL` | PostgreSQL connection string |
-| `REDIS_URL` | Redis connection string |
-| `SECRET_KEY` | Application signing key |
-| `API_KEYS` | Comma-separated API keys |
+| Key | Description |
+|-----|-------------|
+| `DATABASE_URL` | PostgreSQL connection string (production refuses the stock `postgres` password) |
+| `BONDFOUNDRY_SESSION_SECRET` | Session signing key, 32+ characters |
+
+Every secret, its consumer and its file option are listed in
+`documentation/operations/secrets.md`.
 
 ### Scaling
 
