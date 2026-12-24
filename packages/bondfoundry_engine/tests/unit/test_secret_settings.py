@@ -100,6 +100,11 @@ async def test_startup_log_line_has_no_secrets(
 
     root = logging.getLogger()
     saved_handlers, saved_level = root.handlers[:], root.level
+    # An earlier test (for example one that runs logging.config with
+    # disable_existing_loggers) may have disabled the module logger.
+    monkeypatch.setattr(engine_main.logger, "disabled", False)
+    monkeypatch.setattr(engine_main.logger, "propagate", True)
+    monkeypatch.setattr(engine_main.logger, "level", logging.NOTSET)
     try:
         async with engine_main.lifespan(engine_main.app):
             pass
