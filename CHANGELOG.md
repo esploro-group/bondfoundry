@@ -29,6 +29,9 @@ Notable changes to BondFoundry. The format follows
   ([#117](https://github.com/esploro-group/bondfoundry/issues/117)).
 - Added tests for the 30/360 and 30E/360 month-end day-count rules
   ([#19](https://github.com/esploro-group/bondfoundry/issues/19)).
+- Added a Lean 4 formalization of the current 30/360 and 30E/360 day-count behavior,
+  with axiom-audited proofs, shared Python cross-check cases, and CI
+  ([#120](https://github.com/esploro-group/bondfoundry/issues/120)).
 
 ### Changed
 
