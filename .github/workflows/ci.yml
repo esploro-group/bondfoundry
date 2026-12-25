@@ -356,3 +356,40 @@ jobs:
           curl -fsS http://localhost:8000/healthz || exit 1
           curl -fsS http://localhost:9000/healthz || exit 1
           docker compose down
+
+  lean-day-count:
+    name: Lean day-count proofs
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: lean
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install elan
+        run: |
+          curl https://elan.lean-lang.org/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Build Lean project
+        run: lake build
+
+      - name: Audit theorem axioms
+        run: lake env lean BondDayCount/Audit.lean
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+
+      - name: Set up Python
+        run: uv python install 3.12
+        working-directory: .
+
+      - name: Sync Python workspace
+        run: uv sync --all-extras --all-packages
+        working-directory: .
+
+      - name: Cross-check shared cases against Python
+        run: uv run pytest packages/bondfoundry_engine/tests/unit/test_day_count_lean_cases.py -q
+        working-directory: .
