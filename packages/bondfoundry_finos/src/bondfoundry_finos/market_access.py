@@ -34,6 +34,11 @@ def derive_facts(
     ``bd.*`` facts, restricted-securities lists, post-trade surveillance,
     direct/exclusive control, annual reviews, CEO certification) is left out so
     ``carveout`` answers ``escalate`` rather than guess.
+
+    When ``policy_config`` is ``None`` (missing policy file), no ``controls.*``
+    facts are derived and an empty fact set is returned. That represents
+    missing evidence, not compliance — ``carveout`` returns ``escalate`` with
+    unknown scope or unknown control facts rather than passing.
     """
     facts: dict[str, bool] = {}
 

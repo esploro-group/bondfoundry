@@ -125,7 +125,15 @@ def _run_market_access_to_dir(
     from .market_access import load_fix_sessions_file, write_market_access_artifacts
 
     policy_path = Path(policy or os.environ.get("BONDFOUNDRY_POLICY_FILE", "config/policy.yaml"))
-    policy_config = load_policy_config(policy_path) if policy_path.exists() else None
+    if policy_path.exists():
+        policy_config = load_policy_config(policy_path)
+    else:
+        policy_config = None
+        click.echo(
+            f"warning: policy file not found at {policy_path}; "
+            "no controls.* facts derived (missing policy is not compliance)",
+            err=True,
+        )
     sessions = load_fix_sessions_file(Path(fix_sessions)) if fix_sessions else None
     try:
         return write_market_access_artifacts(
