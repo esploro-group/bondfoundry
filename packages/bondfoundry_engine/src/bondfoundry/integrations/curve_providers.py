@@ -1,9 +1,11 @@
 """Curve provider implementations."""
 
 import csv
+import json
 import logging
 import re
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -688,6 +690,198 @@ class RefinitivCurveProvider(BaseCurveProvider):
                 rate = rate / Decimal("100")
             maturity = curve_date + timedelta(days=int(float(term) * 365))
             points.append(CurvePoint(term=term, rate=rate, maturity_date=maturity))
+        points.sort(key=lambda p: p.term)
+        return self._create_yield_curve(curve_date, currency, points, "PAR")
+
+
+class OpenBBCurveProvider(BaseCurveProvider):
+    """Government yield curve provider backed by OpenBB Platform.
+
+    Calls ``obb.fixedincome.government.yield_curve(provider=...)`` for
+    ``fred``, ``federal_reserve``, or ``ecb``. The ``openbb`` dependency is
+    optional and imported lazily only when fetching live data.
+
+    For offline tests and CI, pass ``OpenBBCurveProvider.from_fixture(path)``
+    to replay recorded ``YieldCurveData`` rows from JSON.
+    """
+
+    source = CurveSource.OPENBB
+    default_currency = "USD"
+
+    SUPPORTED_PROVIDERS: tuple[str, ...] = ("fred", "federal_reserve", "ecb")
+    DEFAULT_CURRENCIES: dict[str, str] = {
+        "fred": "USD",
+        "federal_reserve": "USD",
+        "ecb": "EUR",
+    }
+
+    # Explicit mapping from OpenBB YieldCurveData.maturity to bondfoundry tenor (years).
+    # Unknown maturities are rejected rather than guessed.
+    TENORS: dict[str, Decimal] = {
+        "month_1": Decimal("0.083"),
+        "month_2": Decimal("0.167"),
+        "month_3": Decimal("0.25"),
+        "month_4": Decimal("0.333"),
+        "month_6": Decimal("0.5"),
+        "year_1": Decimal("1"),
+        "year_2": Decimal("2"),
+        "year_3": Decimal("3"),
+        "year_5": Decimal("5"),
+        "year_7": Decimal("7"),
+        "year_10": Decimal("10"),
+        "year_15": Decimal("15"),
+        "year_20": Decimal("20"),
+        "year_30": Decimal("30"),
+    }
+
+    def __init__(
+        self,
+        *,
+        provider: str = "fred",
+        fixture_path: Path | None = None,
+        obb: Any | None = None,
+    ) -> None:
+        normalized = provider.strip().lower()
+        if normalized not in self.SUPPORTED_PROVIDERS:
+            raise ValueError(
+                f"Unsupported OpenBB provider: {provider!r}. "
+                f"Expected one of {', '.join(self.SUPPORTED_PROVIDERS)}."
+            )
+        self.provider = normalized
+        self.default_currency = self.DEFAULT_CURRENCIES[normalized]
+        self.fixture_path = fixture_path
+        self._obb = obb
+
+    @classmethod
+    def from_fixture(
+        cls,
+        path: Path | str,
+        *,
+        provider: str = "fred",
+    ) -> "OpenBBCurveProvider":
+        return cls(provider=provider, fixture_path=Path(path))
+
+    async def get_curve(self, curve_date: date, currency: str) -> YieldCurve | None:
+        if currency != self.default_currency:
+            logger.warning(
+                "OpenBB provider %r only supports %s, requested: %s",
+                self.provider,
+                self.default_currency,
+                currency,
+            )
+            return None
+
+        rows = self._fetch_rows(curve_date=curve_date, currency=currency)
+        if not rows:
+            return None
+        return self._rows_to_curve(rows, curve_date, currency)
+
+    async def get_latest_curve(self, currency: str) -> YieldCurve | None:
+        if currency != self.default_currency:
+            logger.warning(
+                "OpenBB provider %r only supports %s, requested: %s",
+                self.provider,
+                self.default_currency,
+                currency,
+            )
+            return None
+
+        rows = self._fetch_rows(curve_date=None, currency=currency)
+        if not rows:
+            return None
+
+        dates = [self._parse_row_date(self._get_field(row, "date")) for row in rows]
+        latest_date = max(d for d in dates if d is not None)
+        return self._rows_to_curve(rows, latest_date, currency)
+
+    def _load_obb(self) -> Any:
+        if self._obb is not None:
+            return self._obb
+        try:
+            from openbb import obb
+        except ImportError as exc:
+            raise ImportError(
+                "OpenBB curve provider requires the optional 'openbb' dependency. "
+                "Install it with: pip install 'bondfoundry-engine[openbb]'"
+            ) from exc
+        return obb
+
+    def _fetch_rows(self, *, curve_date: date | None, currency: str) -> Sequence[Any]:
+        if self.fixture_path is not None:
+            return self._load_fixture(currency)
+
+        obb = self._load_obb()
+        kwargs: dict[str, Any] = {"provider": self.provider}
+        if curve_date is not None:
+            kwargs["date"] = curve_date.isoformat()
+        response = obb.fixedincome.government.yield_curve(**kwargs)
+        results: Sequence[Any] = getattr(response, "results", None) or []
+        return results
+
+    def _load_fixture(self, currency: str) -> list[dict[str, Any]]:
+        if self.fixture_path is None:
+            return []
+        fixture_file = self.fixture_path / f"{self.provider}_{currency}.json"
+        if not fixture_file.exists():
+            logger.debug("OpenBB fixture missing: %s", fixture_file)
+            return []
+        loaded: list[dict[str, Any]] = json.loads(fixture_file.read_text())
+        return loaded
+
+    @staticmethod
+    def _get_field(row: Any, name: str) -> Any:
+        if isinstance(row, dict):
+            return row.get(name)
+        return getattr(row, name, None)
+
+    @staticmethod
+    def _parse_row_date(raw_date: Any) -> date | None:
+        if raw_date is None:
+            return None
+        if isinstance(raw_date, datetime):
+            return raw_date.date()
+        if isinstance(raw_date, date):
+            return raw_date
+        if isinstance(raw_date, str):
+            return date.fromisoformat(raw_date)
+        raise ValueError(f"Invalid OpenBB row date: {raw_date!r}")
+
+    def _rows_to_curve(
+        self,
+        rows: Sequence[Any],
+        curve_date: date,
+        currency: str,
+    ) -> YieldCurve | None:
+        points: list[CurvePoint] = []
+        for row in rows:
+            row_date = self._parse_row_date(self._get_field(row, "date"))
+            if row_date != curve_date:
+                continue
+
+            raw_maturity = self._get_field(row, "maturity")
+            if not isinstance(raw_maturity, str) or not raw_maturity.strip():
+                raise ValueError(f"Unknown OpenBB maturity: {raw_maturity!r}")
+            maturity_key = raw_maturity.strip().lower()
+            term = self.TENORS.get(maturity_key)
+            if term is None:
+                raise ValueError(
+                    f"Unknown OpenBB maturity: {raw_maturity!r}. "
+                    f"Supported maturities: {', '.join(self.TENORS.keys())}."
+                )
+
+            raw_rate = self._get_field(row, "rate")
+            if raw_rate is None:
+                continue
+
+            rate = Decimal(str(raw_rate))
+            # Normalise percentage quotes (e.g. 4.35 -> 0.0435) to decimal.
+            if abs(rate) > Decimal("1"):
+                rate = rate / Decimal("100")
+            maturity_date = curve_date + timedelta(days=int(float(term) * 365))
+            points.append(CurvePoint(term=term, rate=rate, maturity_date=maturity_date))
+
+        if not points:
+            return None
         points.sort(key=lambda p: p.term)
         return self._create_yield_curve(curve_date, currency, points, "PAR")
 

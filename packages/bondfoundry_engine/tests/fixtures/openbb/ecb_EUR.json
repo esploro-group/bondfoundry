@@ -1,0 +1,7 @@
+[
+  {"date": "2026-05-27", "maturity": "month_3", "rate": 2.95},
+  {"date": "2026-05-27", "maturity": "year_1", "rate": 2.75},
+  {"date": "2026-05-27", "maturity": "year_5", "rate": 2.60},
+  {"date": "2026-05-27", "maturity": "year_10", "rate": 2.85},
+  {"date": "2026-05-27", "maturity": "year_30", "rate": 3.10}
+]

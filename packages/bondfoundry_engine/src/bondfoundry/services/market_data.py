@@ -7,11 +7,13 @@ from datetime import date, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..config import get_settings
 from ..domain.entities import YieldCurve
 from ..integrations import (
     BaseCurveProvider,
     ECBCurveProvider,
     MockCurveProvider,
+    OpenBBCurveProvider,
     USTCurveProvider,
 )
 from ..models.curve import Curve, CurveSource, CurveType
@@ -69,6 +71,7 @@ class MarketDataService:
     PROVIDERS: dict[str, type] = {
         "ecb": ECBCurveProvider,
         "ust": USTCurveProvider,
+        "openbb": OpenBBCurveProvider,
         "mock": MockCurveProvider,
     }
 
@@ -76,23 +79,26 @@ class MarketDataService:
         self,
         session: AsyncSession,
         default_source: str = "ecb",
+        openbb_provider: str = "fred",
     ) -> None:
         """Initialize the market data service.
 
         Args:
             session: Database session for persistence
             default_source: Default curve provider to use
+            openbb_provider: Upstream OpenBB provider (fred, federal_reserve, ecb)
         """
         self.session = session
         self.repository = CurveRepository(session)
         self.default_source = default_source
+        self.openbb_provider = openbb_provider
         self._providers: dict[str, BaseCurveProvider] = {}
 
     def get_provider(self, source: str) -> BaseCurveProvider:
         """Get or create a provider instance.
 
         Args:
-            source: Provider source name (ecb, mock, etc.)
+            source: Provider source name (ecb, ust, openbb, mock, etc.)
 
         Returns:
             Provider instance
@@ -104,7 +110,10 @@ class MarketDataService:
             provider_class = self.PROVIDERS.get(source)
             if not provider_class:
                 raise ValueError(f"Unknown provider source: {source}")
-            self._providers[source] = provider_class()
+            if source == "openbb":
+                self._providers[source] = provider_class(provider=self.openbb_provider)
+            else:
+                self._providers[source] = provider_class()
 
         return self._providers[source]
 
@@ -373,4 +382,9 @@ async def create_market_data_service(session: AsyncSession) -> MarketDataService
     Returns:
         Configured MarketDataService instance
     """
-    return MarketDataService(session)
+    settings = get_settings()
+    return MarketDataService(
+        session,
+        default_source=settings.curve_provider,
+        openbb_provider=settings.openbb_provider,
+    )

@@ -145,6 +145,8 @@ module = [
     "pandas.*",
     "jsonschema.*",
     "fastworker.*",
+    "openbb",
+    "openbb.*",
     "psycopg2",
     "psycopg2.*",
     "quickfix",

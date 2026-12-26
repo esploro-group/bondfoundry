@@ -1,0 +1,18 @@
+[
+  {"date": "2026-05-26", "maturity": "month_3", "rate": 0.0490},
+  {"date": "2026-05-26", "maturity": "month_6", "rate": 0.0480},
+  {"date": "2026-05-26", "maturity": "year_1", "rate": 0.0465},
+  {"date": "2026-05-26", "maturity": "year_2", "rate": 0.0440},
+  {"date": "2026-05-26", "maturity": "year_5", "rate": 0.0415},
+  {"date": "2026-05-26", "maturity": "year_10", "rate": 0.0430},
+  {"date": "2026-05-26", "maturity": "year_30", "rate": 0.0455},
+  {"date": "2026-05-27", "maturity": "month_3", "rate": 0.0495},
+  {"date": "2026-05-27", "maturity": "month_6", "rate": 0.0485},
+  {"date": "2026-05-27", "maturity": "year_1", "rate": 0.0470},
+  {"date": "2026-05-27", "maturity": "year_2", "rate": null},
+  {"date": "2026-05-27", "maturity": "year_5", "rate": 0.0420},
+  {"date": "2026-05-27", "maturity": "year_7", "rate": 0.0425},
+  {"date": "2026-05-27", "maturity": "year_10", "rate": 0.0435},
+  {"date": "2026-05-27", "maturity": "year_20", "rate": 0.0455},
+  {"date": "2026-05-27", "maturity": "year_30", "rate": 0.0460}
+]
