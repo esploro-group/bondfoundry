@@ -94,6 +94,8 @@ class Settings(BaseSettings):
     fastworker_workers: int = Field(default=4, validation_alias="BONDFOUNDRY_FASTWORKER_WORKERS")
 
     # ---- Market data providers --------------------------------------
+    curve_provider: str = Field(default="ecb", validation_alias="BONDFOUNDRY_CURVE_PROVIDER")
+    openbb_provider: str = Field(default="fred", validation_alias="BONDFOUNDRY_OPENBB_PROVIDER")
     ecb_api_base_url: str = "https://data.ecb.europa.eu/api/data"
     ust_api_base_url: str = "https://api.fiscaldata.treasury.gov/services/api/fiscal_service"
 

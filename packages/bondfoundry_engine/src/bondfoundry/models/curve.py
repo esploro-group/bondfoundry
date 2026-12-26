@@ -31,6 +31,7 @@ class CurveSource(str, Enum):
     UST = "ust"
     BLOOMBERG = "bloomberg"
     REFINITIV = "refinitiv"
+    OPENBB = "openbb"
     STATIC_CSV = "static_csv"
     MOCK = "mock"
 
