@@ -7,6 +7,15 @@ Notable changes to BondFoundry. The format follows
 
 ### Added
 
+- Optional `unadjusted_accrual=True` on `QuantLibBondPricingEngine.price_bond` uses contractual coupon boundaries and Modified Following payments. The default is unchanged (#271).
+- QuantLib parity test for the fixed-rate bond in QuantLib-SWIG's `bonds.py` example, under `packages/bondfoundry_engine/tests/parity/quantlib_examples/`; the parity doc now says which tolerance rows are tested (#271).
+
+- Optional `bondfoundry-governed` stdio MCP server entry in `.mcp.json` (fails fast naming
+  missing `DATABASE_URL` / `BONDFOUNDRY_ACTOR_ID` while keeping the `bondfoundry` desk server
+  working), updated `scripts/ci/check_plugin.py` validation, and `llm:` actor setup docs in
+  `documentation/integrations/agent-harnesses.md`
+  ([#119](https://github.com/esploro-group/bondfoundry/issues/119)).
+- `bondfoundry-finos market-access`: check the desk's pre-trade controls against carveout's `us-market-access` pack (SEC 15c3-5) and add the decision record to the evidence pack (#139).
 - Added a plugin icon for Claude Code and Codex using the existing BondFoundry logo
   ([#116](https://github.com/esploro-group/bondfoundry/issues/116)).
 - Per-`PolicyConfig` pluggable tool-tier registry (`tool_tiers:` in `policy.yaml`, `PolicyConfig.register_tools()`, `PolicyConfig.tier_for()`, `OpContext.from_config()`), fail-closed validation against lowering built-in tiers or conflicting duplicate registrations, and `tier_source` (`"built-in"` | `"config"`) on every gate `Decision` ([#146](https://github.com/esploro-group/bondfoundry/issues/146)).
@@ -32,9 +41,16 @@ Notable changes to BondFoundry. The format follows
 - Added a Lean 4 formalization of the current 30/360 and 30E/360 day-count behavior,
   with axiom-audited proofs, shared Python cross-check cases, and CI
   ([#120](https://github.com/esploro-group/bondfoundry/issues/120)).
+- Time-window `blackouts:` clause in the policy gate (`PolicyConfig.blackouts`,
+  `BlackoutWindow`, `BlackoutEffect`, `PolicyReason.BLACKOUT`, `evaluate(..., now=...)`): blocks or
+  holds T1+ actions during `[start, end)` with the window's name in the rule text, keeps the stricter
+  of the tier-check and blackout outcomes, never blocks T0, and rejects `[]`, unknown effects, naive
+  timestamps and `start >= end` at load time
+  ([#148](https://github.com/esploro-group/bondfoundry/issues/148)).
 
 ### Changed
 
+- README quickstart pins the valuation date so the example prices are reproducible, marks the Claude Code step optional, and says the policy check is a dry run ([#255](https://github.com/esploro-group/bondfoundry/issues/255)).
 - The engine, worker and agent images run as UID/GID 1000 and the web image as unprivileged
   nginx, now on port 8080 instead of 80. They also start under an arbitrary UID in group 0 and with a
   read-only root filesystem (`/tmp` as tmpfs). In `docker-compose.yml` the agent's session
@@ -49,6 +65,18 @@ Notable changes to BondFoundry. The format follows
 
 ### Fixed
 
+- `bondfoundry-desk fix build` rejects a zero, negative or non-finite quantity, a negative or non-finite price and an invalid ISIN, instead of building an order `fix validate` rejects ([#277](https://github.com/esploro-group/bondfoundry/issues/277)).
+- `bondfoundry-desk fix validate` now reports the first non-ASCII character and its position
+  instead of a Python codec error (#278).
+- `bondfoundry-desk batch`: `--out` with an unsupported extension (such as `.xls` or `.txt`) is rejected before pricing, instead of silently writing CSV ([#275](https://github.com/esploro-group/bondfoundry/issues/275)).
+- FIX gateway: above-materiality orders now join the agent service's approval queue and get
+  their final `ExecutionReport` (`Filled` or `Rejected`) once a human decides. Approval
+  envelopes from the governed MCP tools carry an `approval_id`, also on the
+  `APPROVAL_REQUESTED` audit row; the PendingNew report quotes it in `Text (58)`. The agent
+  service adds `POST /approvals` (queue an engine-signed envelope, checked against the arguments
+  it will rerun) and `GET /approvals/{id}`, and keeps the rerun's result on the approval.
+  `bondfoundry-fix` now declares `anyio`
+  ([#136](https://github.com/esploro-group/bondfoundry/issues/136)).
 - `MockCurveProvider` with a zero slope now gives a flat curve at every tenor, including beyond
   10 years ([#240](https://github.com/esploro-group/bondfoundry/issues/240)).
 - `A2ARouter.register` raises `A2AProtocolError` when `session_id` is already registered instead of silently replacing the peer queue and tenant; callers must `unregister` first ([#244](https://github.com/esploro-group/bondfoundry/issues/244)).
@@ -178,6 +206,9 @@ Notable changes to BondFoundry. The format follows
   ledger when given only an actor or only a portfolio
   ([#137](https://github.com/esploro-group/bondfoundry/issues/137)).
 - Validate non-negative integer inputs in add_business_days ([#176](https://github.com/esploro-group/bondfoundry/issues/176)).
+- `validate_new_order_single` checks that `Symbol (55)` is a well-formed ISIN with a valid
+  Luhn check digit instead of only a 12-character string
+  ([#247](https://github.com/esploro-group/bondfoundry/issues/247)).
 
 ### Security
 

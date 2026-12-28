@@ -12,7 +12,7 @@ from bondfoundry.desk import analytics, fix, governance
 from bondfoundry.desk.analytics import BondTerms, CurveNode, MarketInput
 
 VD = date(2025, 6, 2)
-UST = BondTerms(coupon_pct=D("4.25"), maturity_date=date(2033, 11, 15), isin="US91282CJL54")
+UST = BondTerms(coupon_pct=D("4.25"), maturity_date=date(2033, 11, 15), isin="US91282CJL55")
 CURVE = MarketInput(
     curve=[
         CurveNode(tenor_years=D(t), rate_pct=D(r))
@@ -393,7 +393,7 @@ class TestGovernance:
 
 class TestFix:
     def test_build_then_validate_round_trip(self) -> None:
-        built = fix.build_new_order("US91282CJL54", "BUY", D("25000000"), D("99.10"))
+        built = fix.build_new_order("US91282CJL55", "BUY", D("25000000"), D("99.10"))
         res = fix.validate_new_order(built["fix"], materiality_usd=D("1000000"))
         assert res["valid"] is True
         assert res["order"]["side"] == "BUY"
@@ -410,14 +410,26 @@ class TestFix:
         return f"{head}{body}10={checksum:03d}\x01"
 
     def test_unknown_tag_rejected(self) -> None:
-        built = fix.build_new_order("US91282CJL54", "SELL", D("1000000"), D("101"))
+        built = fix.build_new_order("US91282CJL55", "SELL", D("1000000"), D("101"))
         tampered = self._reframe(built["fix"].replace("|59=0|", "|59=0|9999=x|"))
         res = fix.validate_new_order(tampered)
         assert res["valid"] is False
         assert "unexpected tag 9999" in res["reason"]
 
+    def test_rejects_first_non_ascii_character(self) -> None:
+        built = fix.build_new_order("US91282CJL55", "BUY", D("1000000"), D("101"))
+        message = built["fix"].replace("ORD-1", "ORDéñ")
+
+        res = fix.validate_new_order(message)
+
+        assert res["valid"] is False
+        assert res["reject"] == "BusinessMessageReject (35=j)"
+        assert "ASCII" in res["reason"]
+        assert f"'é' at position {message.index('é')}" in res["reason"]
+        assert "codec" not in res["reason"]
+
     def test_bad_checksum_and_body_length_are_dropped(self) -> None:
-        built = fix.build_new_order("US91282CJL54", "SELL", D("1000000"), D("101"))["fix"]
+        built = fix.build_new_order("US91282CJL55", "SELL", D("1000000"), D("101"))["fix"]
         edited = built.replace("|38=1000000|", "|38=2000000|")
         res = fix.validate_new_order(edited)
         assert res["valid"] is False and "CheckSum (10)" in res["reason"]
@@ -428,6 +440,24 @@ class TestFix:
     def test_garbage_is_rejected_not_raised(self) -> None:
         res = fix.validate_new_order("hello world, not fix")
         assert res["valid"] is False
+
+    @pytest.mark.parametrize(
+        ("isin", "quantity", "price", "expected_flag"),
+        [
+            ("US91282CJL55", D("0"), D("99.10"), "--quantity"),
+            ("US91282CJL55", D("-5"), D("99.10"), "--quantity"),
+            ("US91282CJL55", D("NaN"), D("99.10"), "--quantity"),
+            ("US91282CJL55", D("100"), D("-1"), "--price"),
+            ("US91282CJL55", D("100"), D("Infinity"), "--price"),
+            ("US91282CJL56", D("100"), D("99.10"), "--isin"),
+            ("BAD", D("100"), None, "--isin"),
+        ],
+    )
+    def test_build_rejects_invalid_inputs(
+        self, isin: str, quantity: D, price: D | None, expected_flag: str
+    ) -> None:
+        with pytest.raises(ValueError, match=expected_flag):
+            fix.build_new_order(isin, "BUY", quantity, price)
 
 
 @pytest.mark.parametrize(

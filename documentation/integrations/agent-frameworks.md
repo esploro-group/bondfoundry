@@ -69,9 +69,11 @@ and the FINOS AIGF controls and risks mapped to the tool.
 ## FIX 4.4
 
 ```sh
-uv run bondfoundry-desk fix build --isin US91282CJL54 --side BUY --quantity 5000000 --price 99.5
+uv run bondfoundry-desk fix build --isin US91282CJL55 --side BUY --quantity 5000000 --price 99.5
 uv run bondfoundry-desk fix validate '8=FIX.4.4|35=D|...'
 ```
 
 `fix validate` accepts SOH, `|` or `^` delimiters and shows the notional the gateway
-would pass to the policy gate. See [OMS: FIX](oms-fix.md) for the acceptor itself.
+would pass to the policy gate. If the message contains non-ASCII characters, the rejection
+names the first one and gives its position, counting from zero in the original input.
+See [OMS: FIX](oms-fix.md) for the acceptor itself.
