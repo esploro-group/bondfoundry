@@ -62,6 +62,8 @@ Notable changes to BondFoundry. The format follows
 
 ### Fixed
 
+- `bondfoundry-desk fix validate` now reports the first non-ASCII character and its position
+  instead of a Python codec error (#278).
 - FIX gateway: above-materiality orders now join the agent service's approval queue and get
   their final `ExecutionReport` (`Filled` or `Rejected`) once a human decides. Approval
   envelopes from the governed MCP tools carry an `approval_id`, also on the
