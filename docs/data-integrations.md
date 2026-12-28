@@ -19,6 +19,7 @@ class CurveProvider(Protocol):
 | ECB | `integrations/curve_providers.py` | EUR | European Central Bank AAA-rated government bond yields |
 | Mock | `integrations/curve_providers.py` | Any | Synthetic upward-sloping curves for testing |
 | Static CSV | `integrations/curve_providers.py` | Any | Load from `examples/data/demo_curves.csv` |
+| OpenBB | `integrations/curve_providers.py` | USD, EUR | Government yield curves through `obb.fixedincome.government.yield_curve` (FRED, Federal Reserve, ECB); optional `openbb` package |
 
 #### ECB Curve Provider
 

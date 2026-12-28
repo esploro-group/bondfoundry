@@ -1,0 +1,17 @@
+{
+  "provider": "fred",
+  "currency": "USD",
+  "as_of": "2026-05-27",
+  "source": "OpenBB / FRED",
+  "rows": [
+    {"maturity": "3M", "rate": 4.95},
+    {"maturity": "6M", "rate": 4.85},
+    {"maturity": "1Y", "rate": 4.70},
+    {"maturity": "2Y", "rate": 4.45},
+    {"maturity": "5Y", "rate": 4.20},
+    {"maturity": "7Y", "rate": 4.25},
+    {"maturity": "10Y", "rate": 4.35},
+    {"maturity": "20Y", "rate": 4.55},
+    {"maturity": "30Y", "rate": 4.60}
+  ]
+}

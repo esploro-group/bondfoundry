@@ -532,6 +532,141 @@ class BloombergCurveProvider(BaseCurveProvider):
         return self._create_yield_curve(curve_date, currency, points, "PAR")
 
 
+class OpenBBCurveProvider(BaseCurveProvider):
+    """OpenBB fixed-income government yield-curve provider.
+
+    Uses ``obb.fixedincome.government.yield_curve`` with the configured
+    provider (``fred``, ``federal_reserve`` or ``ecb``). The optional
+    ``openbb`` package is imported lazily; without it, use
+    ``OpenBBCurveProvider.from_fixture(path)`` to replay recorded rows.
+
+    OpenBB returns one row per tenor (``maturity`` and ``rate``). Maturities
+    map onto bondfoundry's tenor grid; anything else raises ``ValueError``
+    rather than being guessed at.
+    """
+
+    source = CurveSource.OPENBB
+    default_currency = "USD"
+
+    PROVIDERS = ("fred", "federal_reserve", "ecb")
+
+    # OpenBB maturity label -> term in years on bondfoundry's tenor grid.
+    TENOR_MAP: dict[str, Decimal] = {
+        "3M": Decimal("0.25"),
+        "6M": Decimal("0.5"),
+        "1Y": Decimal("1"),
+        "2Y": Decimal("2"),
+        "3Y": Decimal("3"),
+        "5Y": Decimal("5"),
+        "7Y": Decimal("7"),
+        "10Y": Decimal("10"),
+        "15Y": Decimal("15"),
+        "20Y": Decimal("20"),
+        "30Y": Decimal("30"),
+    }
+
+    def __init__(
+        self,
+        *,
+        openbb_provider: str = "fred",
+        fixture_path: Path | None = None,
+        timeout: float = 30.0,
+    ) -> None:
+        provider = openbb_provider.lower()
+        if provider not in self.PROVIDERS:
+            raise ValueError(
+                f"Unknown OpenBB provider {openbb_provider!r}; "
+                f"expected one of {', '.join(self.PROVIDERS)}"
+            )
+        self.openbb_provider = provider
+        self.fixture_path = Path(fixture_path) if fixture_path is not None else None
+        self.timeout = timeout
+
+    @classmethod
+    def from_fixture(
+        cls, path: Path | str, *, openbb_provider: str = "fred"
+    ) -> "OpenBBCurveProvider":
+        return cls(openbb_provider=openbb_provider, fixture_path=Path(path))
+
+    async def get_curve(self, curve_date: date, currency: str) -> YieldCurve | None:
+        rows = (
+            self._load_fixture(curve_date, currency)
+            if self.fixture_path is not None
+            else self._fetch_openbb(curve_date, currency)
+        )
+        if not rows:
+            return None
+        points = self._rows_to_points(rows, curve_date)
+        if not points:
+            return None
+        return self._create_yield_curve(curve_date, currency, points, "PAR")
+
+    async def get_latest_curve(self, currency: str) -> YieldCurve | None:
+        check_date = date.today()
+        for _ in range(7):
+            curve = await self.get_curve(check_date, currency)
+            if curve:
+                return curve
+            check_date -= timedelta(days=1)
+        return None
+
+    def _load_fixture(self, curve_date: date, currency: str) -> list[dict[str, Any]] | None:
+        """Read recorded OpenBB rows for one provider/currency/date."""
+        if self.fixture_path is None:
+            return None
+        name = (
+            self.fixture_path / f"{self.openbb_provider}_{currency}_{curve_date.isoformat()}.json"
+        )
+        if not name.exists():
+            logger.debug("OpenBB fixture missing: %s", name)
+            return None
+        import json
+
+        payload: dict[str, Any] = json.loads(name.read_text(encoding="utf-8"))
+        rows: list[dict[str, Any]] = list(payload.get("rows", []))
+        return rows
+
+    def _fetch_openbb(self, curve_date: date, currency: str) -> list[dict[str, Any]] | None:
+        """Call OpenBB's ``fixedincome.government.yield_curve``."""
+        try:
+            from openbb import obb
+        except ImportError as error:  # pragma: no cover - exercised when openbb is missing
+            raise RuntimeError(
+                "The OpenBB curve provider needs the optional 'openbb' package; "
+                "install it with 'pip install openbb' or replay recorded rows with "
+                "OpenBBCurveProvider.from_fixture(path)."
+            ) from error
+
+        result = obb.fixedincome.government.yield_curve(
+            provider=self.openbb_provider,
+            date=curve_date.isoformat(),
+        )
+        rows = getattr(result, "results", result)
+        return [dict(row) for row in rows]
+
+    def _rows_to_points(self, rows: list[dict[str, Any]], curve_date: date) -> list[CurvePoint]:
+        points: list[CurvePoint] = []
+        for row in rows:
+            label = str(row.get("maturity", "")).strip().upper()
+            term = self.TENOR_MAP.get(label)
+            if term is None:
+                raise ValueError(
+                    f"OpenBB returned the maturity {row.get('maturity')!r}, which is not on "
+                    f"bondfoundry's tenor grid; expected one of {', '.join(sorted(self.TENOR_MAP))}"
+                )
+            raw_rate = row.get("rate")
+            if raw_rate is None:
+                continue
+            rate = Decimal(str(raw_rate))
+            # OpenBB rates are in percent; normalise to decimal.
+            if rate > Decimal("1"):
+                rate = rate / Decimal("100")
+            maturity = curve_date + timedelta(days=int(float(term) * 365))
+            points.append(CurvePoint(term=term, rate=rate, maturity_date=maturity))
+        points.sort(key=lambda p: p.term)
+        return points
+
+
 class RefinitivCurveProvider(BaseCurveProvider):
     """Refinitiv (LSEG) swap-curve provider via the Refinitiv Data SDK.
 

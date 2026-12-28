@@ -12,6 +12,7 @@ from ..integrations import (
     BaseCurveProvider,
     ECBCurveProvider,
     MockCurveProvider,
+    OpenBBCurveProvider,
     USTCurveProvider,
 )
 from ..models.curve import Curve, CurveSource, CurveType
@@ -69,6 +70,7 @@ class MarketDataService:
     PROVIDERS: dict[str, type] = {
         "ecb": ECBCurveProvider,
         "ust": USTCurveProvider,
+        "openbb": OpenBBCurveProvider,
         "mock": MockCurveProvider,
     }
 

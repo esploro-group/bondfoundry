@@ -7,6 +7,8 @@ Notable changes to BondFoundry. The format follows
 
 ### Added
 
+- Added OpenBB curve provider (FRED, Federal Reserve and ECB government curves through openbb-core)
+  ([#262](https://github.com/esploro-group/bondfoundry/issues/262)).
 - Optional `unadjusted_accrual=True` on `QuantLibBondPricingEngine.price_bond` uses contractual coupon boundaries and Modified Following payments. The default is unchanged (#271).
 - QuantLib parity test for the fixed-rate bond in QuantLib-SWIG's `bonds.py` example, under `packages/bondfoundry_engine/tests/parity/quantlib_examples/`; the parity doc now says which tolerance rows are tested (#271).
 
