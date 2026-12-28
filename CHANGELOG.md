@@ -62,6 +62,7 @@ Notable changes to BondFoundry. The format follows
 
 ### Fixed
 
+- `bondfoundry-desk batch`: a `.xls` positions file gets a clear "save as .xlsx or .csv" error instead of a traceback about `xlrd`. The CSV and batch guide no longer lists `.xls` as supported (#276).
 - FIX gateway: above-materiality orders now join the agent service's approval queue and get
   their final `ExecutionReport` (`Filled` or `Rejected`) once a human decides. Approval
   envelopes from the governed MCP tools carry an `approval_id`, also on the
