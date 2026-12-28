@@ -111,7 +111,8 @@ def run_batch(
     suffix = positions.suffix.lower()
     if suffix == ".xls":
         raise ValueError(
-            f"{positions}: the old .xls format is not supported; save the file as .xlsx"
+            f"{positions}: the old .xls format is not supported; "
+            "save the file as .xlsx or .csv"
         )
     if suffix == ".xlsx":
         df = pd.read_excel(positions, dtype={"isin": str})
