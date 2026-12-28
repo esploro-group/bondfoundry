@@ -7,11 +7,10 @@ would refuse, so each curve route must depend on ``get_actor``.
 
 from __future__ import annotations
 
-from fastapi.dependencies.models import Dependant
-from fastapi.routing import APIRoute
-
 from bondfoundry.api.routers.curves import router
 from bondfoundry.auth.deps import get_actor
+from fastapi.dependencies.models import Dependant
+from fastapi.routing import APIRoute
 
 
 def _calls(dependant: Dependant) -> set[object]:
