@@ -102,6 +102,11 @@ def coverage(results_dir: str, threshold: float, out: str | None) -> None:
     payload["ok"] = ok
     payload["reasons"] = reasons
     text = json.dumps(payload, indent=2)
+    # Always persist coverage.json next to report.json: `badges` reads
+    # <results-dir>/coverage.json, and nothing else writes it, so without
+    # this the coverage badge is stuck at a red 0% (#297). Written even
+    # when the gate fails, so the badge shows the real rate.
+    (Path(results_dir) / "coverage.json").write_text(text, encoding="utf-8")
     if out:
         Path(out).write_text(text, encoding="utf-8")
     else:
