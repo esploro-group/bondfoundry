@@ -20,7 +20,7 @@ from typing import Annotated
 from bondfoundry_authlib import Environment
 from bondfoundry_authlib import environment as parse_environment
 from bondfoundry_authlib.settings_source import SecretFileSettingsSource
-from pydantic import BeforeValidator, Field, SecretStr, model_validator
+from pydantic import BeforeValidator, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -33,6 +33,8 @@ from sqlalchemy.exc import ArgumentError
 # the stock ``postgres`` password); see ``validate_production_settings``.
 DEFAULT_DATABASE_URL = "postgresql+asyncpg://postgres:postgres@localhost:5432/bondfoundry"
 _DEFAULT_DATABASE_PASSWORD = "postgres"
+_LOG_LEVEL_ALIASES = {"WARN": "WARNING", "FATAL": "CRITICAL"}
+_ALLOWED_LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 
 
 def _uses_default_password(url: str) -> bool:
@@ -106,6 +108,16 @@ class Settings(BaseSettings):
     session_secret: SecretStr = Field(
         default=SecretStr(""), validation_alias="BONDFOUNDRY_SESSION_SECRET"
     )
+
+    @field_validator("log_level")
+    @classmethod
+    def validate_log_level(cls, value: str) -> str:
+        normalized = value.strip().upper()
+        normalized = _LOG_LEVEL_ALIASES.get(normalized, normalized)
+        if normalized not in _ALLOWED_LOG_LEVELS:
+            allowed = ", ".join(_ALLOWED_LOG_LEVELS)
+            raise ValueError(f"Invalid LOG_LEVEL {value!r}. Allowed levels: {allowed}.")
+        return normalized
 
     @classmethod
     def settings_customise_sources(

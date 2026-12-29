@@ -79,6 +79,51 @@ class TestSettings:
         assert settings.database_pool_size == 10
         assert settings.database_max_overflow == 20
 
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [("debug", "DEBUG"), (" Info ", "INFO"), ("WARNING", "WARNING")],
+    )
+    def test_log_level_normalizes_valid_values(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        value: str,
+        expected: str,
+    ) -> None:
+        monkeypatch.setenv("LOG_LEVEL", value)
+
+        assert Settings(_env_file=None).log_level == expected
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [("warn", "WARNING"), ("fatal", "CRITICAL")],
+    )
+    def test_log_level_maps_supported_aliases(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        value: str,
+        expected: str,
+    ) -> None:
+        monkeypatch.setenv("LOG_LEVEL", value)
+
+        assert Settings(_env_file=None).log_level == expected
+
+    @pytest.mark.parametrize("value", ["verbose", "", "   "])
+    def test_invalid_log_level_names_setting_value_and_allowed_levels(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        value: str,
+    ) -> None:
+        monkeypatch.setenv("LOG_LEVEL", value)
+
+        with pytest.raises(ValueError) as exc_info:
+            Settings(_env_file=None)
+
+        message = str(exc_info.value)
+        assert "LOG_LEVEL" in message
+        assert repr(value) in message
+        for allowed in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
+            assert allowed in message
+
 
 class TestGetSettings:
     """Tests for get_settings function."""
