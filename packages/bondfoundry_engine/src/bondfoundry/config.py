@@ -54,6 +54,23 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     log_json: bool = True
 
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _validate_log_level(cls, v: Any) -> str:
+        if not isinstance(v, str):
+            raise ValueError(f"LOG_LEVEL must be a string, got {type(v).__name__}")
+        cleaned = v.strip().upper()
+        if cleaned == "WARN":
+            cleaned = "WARNING"
+        elif cleaned == "FATAL":
+            cleaned = "CRITICAL"
+        allowed = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
+        if cleaned not in allowed:
+            raise ValueError(
+                f"Invalid LOG_LEVEL {v!r}. Allowed values are: {', '.join(sorted(allowed))}"
+            )
+        return cleaned
+
     # ---- Database ---------------------------------------------------
     database_url: SecretStr = SecretStr(DEFAULT_DATABASE_URL)
     database_pool_size: int = 5
