@@ -52,6 +52,7 @@ try:  # pragma: no cover — branch covered by either path
     from opentelemetry.sdk.resources import Resource
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import BatchSpanProcessor
+    from opentelemetry.sdk.trace.sampling import ParentBased, TraceIdRatioBased
     from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 
     _OTEL_AVAILABLE = True
@@ -73,8 +74,23 @@ class OTelConfig:
             service_name=service_name,
             exporter_endpoint=os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"),
             environment=environment(),
-            sample_ratio=float(os.environ.get("OTEL_TRACE_SAMPLE_RATIO", "1.0")),
+            sample_ratio=_sample_ratio_from_env(),
         )
+
+
+def _sample_ratio_from_env() -> float:
+    raw = os.environ.get("OTEL_TRACE_SAMPLE_RATIO", "1.0")
+    try:
+        ratio = float(raw)
+    except ValueError:
+        ratio = float("nan")
+    if not 0.0 <= ratio <= 1.0:
+        logger.warning(
+            "OTEL_TRACE_SAMPLE_RATIO=%r is not a number between 0 and 1; using 1.0",
+            raw,
+        )
+        return 1.0
+    return ratio
 
 
 _INITIALISED = False
@@ -110,7 +126,10 @@ def init_tracing(service_name: str, *, config: OTelConfig | None = None) -> None
             "bondfoundry.framework.version": "2.0",
         }
     )
-    provider = TracerProvider(resource=resource)
+    provider = TracerProvider(
+        resource=resource,
+        sampler=ParentBased(TraceIdRatioBased(cfg.sample_ratio)),
+    )
     provider.add_span_processor(
         BatchSpanProcessor(OTLPSpanExporter(endpoint=cfg.exporter_endpoint))
     )
