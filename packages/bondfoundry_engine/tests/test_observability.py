@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from bondfoundry.observability import (
     OTelConfig,
     correlation_id_from_trace,
@@ -56,3 +58,33 @@ def test_otel_config_from_env(monkeypatch):
     assert cfg.exporter_endpoint == "https://otel.test"
     assert cfg.environment == "prod"
     assert cfg.sample_ratio == 0.1
+
+
+@pytest.mark.parametrize("raw", ["abc", "10%", "5", "-1"])
+def test_otel_sample_ratio_falls_back_when_invalid(monkeypatch, raw):
+    monkeypatch.setenv("OTEL_TRACE_SAMPLE_RATIO", raw)
+    assert OTelConfig.from_env("bondfoundry-x").sample_ratio == 1.0
+
+
+@pytest.mark.parametrize(("raw", "expected"), [("0", 0.0), ("0.25", 0.25), ("1", 1.0)])
+def test_otel_sample_ratio_keeps_valid_values(monkeypatch, raw, expected):
+    monkeypatch.setenv("OTEL_TRACE_SAMPLE_RATIO", raw)
+    assert OTelConfig.from_env("bondfoundry-x").sample_ratio == expected
+
+
+def test_init_tracing_passes_sample_ratio_to_provider_sampler(monkeypatch):
+    pytest.importorskip("opentelemetry.sdk")
+    from bondfoundry.observability import config as observability_config
+    from opentelemetry.sdk.trace.sampling import ParentBased
+
+    monkeypatch.setattr(observability_config, "_INITIALISED", False)
+    init_tracing(
+        "t",
+        config=OTelConfig(
+            service_name="t",
+            exporter_endpoint="http://localhost:4318",
+            sample_ratio=0.25,
+        ),
+    )
+    provider = observability_config.trace.get_tracer_provider()
+    assert isinstance(provider.sampler, ParentBased)
