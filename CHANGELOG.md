@@ -5,6 +5,10 @@ Notable changes to BondFoundry. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Eval report.json now includes framework_ref in each result.
+
 ### Added
 
 - Optional `unadjusted_accrual=True` on `QuantLibBondPricingEngine.price_bond` uses contractual coupon boundaries and Modified Following payments. The default is unchanged (#271).
