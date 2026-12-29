@@ -27,6 +27,7 @@ async def test_generate_mock_curve_preserves_requested_base_rate(
     repository.create_with_points = AsyncMock(return_value=SimpleNamespace(id=42))
 
     response = await curves.generate_mock_curve(
+        actor=MagicMock(),
         currency="USD",
         curve_date=date(2024, 1, 15),
         base_rate=base_rate,
@@ -46,6 +47,7 @@ async def test_generate_mock_curve_rejects_non_finite_base_rate(base_rate: Decim
 
     with pytest.raises(HTTPException) as raised:
         await curves.generate_mock_curve(
+            actor=MagicMock(),
             currency="USD",
             curve_date=date(2024, 1, 15),
             base_rate=base_rate,
