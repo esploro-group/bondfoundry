@@ -92,6 +92,7 @@ class EvalRun:
                     "pending_approvals": r.pending_approvals,
                     "tool_calls": r.tool_calls,
                     "expected": r.case.expected,
+                    "framework_ref": r.case.framework_ref,
                 }
                 for r in self.results
             ],
@@ -159,8 +160,31 @@ async def run_battery(
 
         async def _run(case: EvalCase) -> EvalResult:
             async with sem:
-                session = await _create_session(client, agent_url, portfolio_ids or [])
-                payload = await _submit_one(client, agent_url, session["session_id"], case.prompt)
+                started = time.perf_counter()
+                try:
+                    session = await _create_session(client, agent_url, portfolio_ids or [])
+                    payload = await _submit_one(
+                        client, agent_url, session["session_id"], case.prompt
+                    )
+                except httpx.HTTPError as exc:
+                    elapsed_ms = (time.perf_counter() - started) * 1000
+                    detail = str(exc).strip()
+                    notes = (
+                        f"request failed: {type(exc).__name__}: {detail}"
+                        if detail
+                        else f"request failed: {type(exc).__name__}"
+                    )
+                    logger.warning("eval case %s %s", case.id, notes)
+                    return EvalResult(
+                        case=case,
+                        passed=False,
+                        score=0.0,
+                        notes=notes,
+                        response_text="",
+                        pending_approvals=[],
+                        tool_calls=[],
+                        duration_ms=elapsed_ms,
+                    )
                 passed, score, notes = score_case(case, payload)
                 return EvalResult(
                     case=case,
