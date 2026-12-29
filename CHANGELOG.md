@@ -62,6 +62,8 @@ Notable changes to BondFoundry. The format follows
 
 ### Fixed
 
+- The built-in yield solver returns no yield (`ytm_pct` null) when it does not converge, instead of the last trial value (#283).
+
 - `bondfoundry-desk fix build` rejects a zero, negative or non-finite quantity, a negative or non-finite price and an invalid ISIN, instead of building an order `fix validate` rejects ([#277](https://github.com/esploro-group/bondfoundry/issues/277)).
 - `bondfoundry-desk fix validate` now reports the first non-ASCII character and its position
   instead of a Python codec error (#278).
