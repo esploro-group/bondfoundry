@@ -18,11 +18,26 @@ import time
 
 logger = logging.getLogger("bondfoundry.workers.leader_lock")
 
-# 0xfa57 — arbitrary 32-bit constant the BondFoundry control plane uses.
+# 0xfa57 — signed 64-bit key, configurable in decimal or hex (0x...).
 # Adopters running multiple BondFoundry deployments against the same
 # Postgres set BONDFOUNDRY_LEADER_LOCK_KEY to a per-deployment value
 # so the leader-election scopes are independent.
 DEFAULT_LOCK_KEY = 0xFA57
+
+
+def _parse_lock_key(raw: str) -> int:
+    value = raw.strip()
+    error = (
+        "BONDFOUNDRY_LEADER_LOCK_KEY must be a signed 64-bit integer "
+        f"in decimal or 0x hexadecimal form, got {raw!r}"
+    )
+    try:
+        key = int(value, 16 if value.startswith(("0x", "0X")) else 10)
+    except ValueError as exc:
+        raise ValueError(error) from exc
+    if not -(2**63) <= key < 2**63:
+        raise ValueError(error)
+    return key
 
 
 def acquire_leader_lock(database_url: str, key: int | None = None) -> None:
@@ -34,9 +49,8 @@ def acquire_leader_lock(database_url: str, key: int | None = None) -> None:
     """
     import psycopg2  # local import — only needed in this path
 
-    lock_key = int(
-        key if key is not None else os.environ.get("BONDFOUNDRY_LEADER_LOCK_KEY", DEFAULT_LOCK_KEY)
-    )
+    raw = str(key) if key is not None else os.getenv("BONDFOUNDRY_LEADER_LOCK_KEY")
+    lock_key = DEFAULT_LOCK_KEY if raw is None else _parse_lock_key(raw)
     conn = psycopg2.connect(_to_psycopg2_url(database_url))
     conn.autocommit = True
     cur = conn.cursor()
