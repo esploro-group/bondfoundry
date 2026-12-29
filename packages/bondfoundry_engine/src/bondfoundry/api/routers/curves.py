@@ -183,6 +183,7 @@ async def get_curve(
 )
 async def get_interpolated_rate(
     curve_id: int,
+    actor: ActorDep,
     term: Decimal = Query(gt=0, description="Term in years"),
     repository: CurveRepositoryDep = ...,  # type: ignore[assignment]
 ) -> InterpolatedRateResponse:
@@ -305,13 +306,19 @@ async def ingest_curve(
     description="Generate a mock curve for testing purposes",
 )
 async def generate_mock_curve(
+    actor: ActorDep,
     currency: str = Query(min_length=3, max_length=3, description="Currency code"),
     curve_date: date | None = Query(default=None, description="Curve date"),
     base_rate: Decimal | None = Query(default=None, description="Base rate (e.g., 0.03 for 3%)"),
     repository: CurveRepositoryDep = ...,  # type: ignore[assignment]
 ) -> CurveIngestionResponse:
     """Generate a mock curve for testing."""
-    provider = MockCurveProvider(base_rate=base_rate) if base_rate else MockCurveProvider()
+    if base_rate is not None and not base_rate.is_finite():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="base_rate must be a finite number",
+        )
+    provider = MockCurveProvider(base_rate=base_rate)
 
     target_date = curve_date or date.today()
     curve = await provider.get_curve(target_date, currency)

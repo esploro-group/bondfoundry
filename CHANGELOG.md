@@ -7,6 +7,7 @@ Notable changes to BondFoundry. The format follows
 
 ### Added
 
+- Desk risk, scenario and shift-ladder results include `settlement_date`, as price results already do (#286).
 - Optional `unadjusted_accrual=True` on `QuantLibBondPricingEngine.price_bond` uses contractual coupon boundaries and Modified Following payments. The default is unchanged (#271).
 - QuantLib parity test for the fixed-rate bond in QuantLib-SWIG's `bonds.py` example, under `packages/bondfoundry_engine/tests/parity/quantlib_examples/`; the parity doc now says which tolerance rows are tested (#271).
 
@@ -47,6 +48,7 @@ Notable changes to BondFoundry. The format follows
 
 ### Changed
 
+- The curve rate lookup and mock curve generation routes resolve the caller through `ActorDep`, like the other curve routes, and a test checks every curve route does.
 - README quickstart pins the valuation date so the example prices are reproducible, marks the Claude Code step optional, and says the policy check is a dry run ([#255](https://github.com/esploro-group/bondfoundry/issues/255)).
 - The engine, worker and agent images run as UID/GID 1000 and the web image as unprivileged
   nginx, now on port 8080 instead of 80. They also start under an arbitrary UID in group 0 and with a
@@ -63,6 +65,15 @@ Notable changes to BondFoundry. The format follows
 ### Fixed
 
 - `bondfoundry-desk batch`: a `.xls` positions file gets a clear "save as .xlsx or .csv" error instead of a traceback about `xlrd`. The CSV and batch guide no longer lists `.xls` as supported (#276).
+- Eval `report.json` includes each result's `framework_ref`, so `bondfoundry-finos coverage` maps cases to risks and controls instead of reporting every case as unmapped ([#296](https://github.com/esploro-group/bondfoundry/issues/296)).
+- The eval latency scorer fails a case whose `max_ms` is not a finite number greater than zero, instead of crashing the run or silently passing an infinite budget ([#294](https://github.com/esploro-group/bondfoundry/issues/294)).
+- FX providers and `convert_to_usd` match currency codes case-insensitively, so `"eur"` finds a EUR rate and `"usd"` is treated as USD ([#292](https://github.com/esploro-group/bondfoundry/issues/292)).
+- FIX load_sessions rejects an allowed_tools value that is not a list of tool names, instead of splitting a string into letters ([#289](https://github.com/esploro-group/bondfoundry/issues/289)).
+- POST /curves/generate-mock keeps base_rate=0 instead of falling back to the 3% default, and rejects a non-finite base_rate ([#285](https://github.com/esploro-group/bondfoundry/issues/285)).
+- `bondfoundry-desk fix build` rejects a zero, negative or non-finite quantity, a negative or non-finite price and an invalid ISIN, instead of building an order `fix validate` rejects ([#277](https://github.com/esploro-group/bondfoundry/issues/277)).
+- `bondfoundry-desk fix validate` now reports the first non-ASCII character and its position
+  instead of a Python codec error (#278).
+- `bondfoundry-desk batch`: `--out` with an unsupported extension (such as `.xls` or `.txt`) is rejected before pricing, instead of silently writing CSV ([#275](https://github.com/esploro-group/bondfoundry/issues/275)).
 - FIX gateway: above-materiality orders now join the agent service's approval queue and get
   their final `ExecutionReport` (`Filled` or `Rejected`) once a human decides. Approval
   envelopes from the governed MCP tools carry an `approval_id`, also on the

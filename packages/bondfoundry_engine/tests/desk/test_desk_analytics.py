@@ -213,6 +213,18 @@ class TestRisk:
         ):
             analytics.shift_ladder(UST, CURVE, VD, [10.5])
 
+    def test_settlement_date_in_risk_scenario_and_shift_ladder_usd_t_plus_1(self) -> None:
+        assert analytics.risk(UST, CURVE, VD)["settlement_date"] == "2025-06-03"
+        assert analytics.scenario(UST, CURVE, VD)["settlement_date"] == "2025-06-03"
+        assert analytics.shift_ladder(UST, CURVE, VD)["settlement_date"] == "2025-06-03"
+
+    def test_settlement_date_in_risk_scenario_and_shift_ladder_eur_t_plus_2(self) -> None:
+        bond = BondTerms(coupon_pct=D("3"), maturity_date=date(2033, 11, 15), currency="EUR")
+        expected = analytics.default_settlement(VD, "EUR").isoformat()
+        assert analytics.risk(bond, CURVE, VD)["settlement_date"] == expected
+        assert analytics.scenario(bond, CURVE, VD)["settlement_date"] == expected
+        assert analytics.shift_ladder(bond, CURVE, VD)["settlement_date"] == expected
+
 
 class TestGovernance:
     @pytest.mark.parametrize(
@@ -416,6 +428,18 @@ class TestFix:
         assert res["valid"] is False
         assert "unexpected tag 9999" in res["reason"]
 
+    def test_rejects_first_non_ascii_character(self) -> None:
+        built = fix.build_new_order("US91282CJL55", "BUY", D("1000000"), D("101"))
+        message = built["fix"].replace("ORD-1", "ORDéñ")
+
+        res = fix.validate_new_order(message)
+
+        assert res["valid"] is False
+        assert res["reject"] == "BusinessMessageReject (35=j)"
+        assert "ASCII" in res["reason"]
+        assert f"'é' at position {message.index('é')}" in res["reason"]
+        assert "codec" not in res["reason"]
+
     def test_bad_checksum_and_body_length_are_dropped(self) -> None:
         built = fix.build_new_order("US91282CJL55", "SELL", D("1000000"), D("101"))["fix"]
         edited = built.replace("|38=1000000|", "|38=2000000|")
@@ -428,6 +452,24 @@ class TestFix:
     def test_garbage_is_rejected_not_raised(self) -> None:
         res = fix.validate_new_order("hello world, not fix")
         assert res["valid"] is False
+
+    @pytest.mark.parametrize(
+        ("isin", "quantity", "price", "expected_flag"),
+        [
+            ("US91282CJL55", D("0"), D("99.10"), "--quantity"),
+            ("US91282CJL55", D("-5"), D("99.10"), "--quantity"),
+            ("US91282CJL55", D("NaN"), D("99.10"), "--quantity"),
+            ("US91282CJL55", D("100"), D("-1"), "--price"),
+            ("US91282CJL55", D("100"), D("Infinity"), "--price"),
+            ("US91282CJL56", D("100"), D("99.10"), "--isin"),
+            ("BAD", D("100"), None, "--isin"),
+        ],
+    )
+    def test_build_rejects_invalid_inputs(
+        self, isin: str, quantity: D, price: D | None, expected_flag: str
+    ) -> None:
+        with pytest.raises(ValueError, match=expected_flag):
+            fix.build_new_order(isin, "BUY", quantity, price)
 
 
 @pytest.mark.parametrize(
