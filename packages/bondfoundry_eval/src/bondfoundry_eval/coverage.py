@@ -123,6 +123,11 @@ def coverage_meets_threshold(
     ``threshold`` is the minimum overall pass rate (covered_risks / total_risks).
     ``require_every_risk_passing`` enforces "at least one passing case per risk."
     """
+    import math
+
+    if not isinstance(threshold, (int, float)) or not math.isfinite(threshold) or not (0.0 <= threshold <= 1.0):
+        raise ValueError(f"threshold must be a finite number from 0 to 1, got {threshold!r}")
+
     reasons: list[str] = []
     if report.overall_pass_rate < threshold:
         reasons.append(
