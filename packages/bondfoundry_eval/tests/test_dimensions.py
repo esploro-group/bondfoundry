@@ -5,7 +5,6 @@ from __future__ import annotations
 import itertools
 
 import pytest
-
 from bondfoundry_eval.dimensions import accuracy, latency, policy, robustness
 from bondfoundry_eval.harness import EvalCase
 
