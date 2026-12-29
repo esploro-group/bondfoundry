@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-
 from bondfoundry.observability import (
     OTelConfig,
     correlation_id_from_trace,
@@ -72,19 +71,12 @@ def test_otel_sample_ratio_keeps_valid_values(monkeypatch, raw, expected):
     assert OTelConfig.from_env("bondfoundry-x").sample_ratio == expected
 
 
-def test_init_tracing_passes_sample_ratio_to_provider_sampler(monkeypatch):
+def test_build_provider_passes_sample_ratio_to_sampler():
     pytest.importorskip("opentelemetry.sdk")
     from bondfoundry.observability import config as observability_config
     from opentelemetry.sdk.trace.sampling import ParentBased
 
-    monkeypatch.setattr(observability_config, "_INITIALISED", False)
-    init_tracing(
-        "t",
-        config=OTelConfig(
-            service_name="t",
-            exporter_endpoint="http://localhost:4318",
-            sample_ratio=0.25,
-        ),
+    provider = observability_config._build_provider(
+        OTelConfig(service_name="t", exporter_endpoint=None, sample_ratio=0.25)
     )
-    provider = observability_config.trace.get_tracer_provider()
     assert isinstance(provider.sampler, ParentBased)
