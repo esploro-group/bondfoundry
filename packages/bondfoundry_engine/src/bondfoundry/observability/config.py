@@ -97,6 +97,26 @@ _INITIALISED = False
 _PROPAGATOR: Any | None = None
 
 
+def _build_provider(cfg: OTelConfig) -> TracerProvider:
+    resource = Resource.create(
+        {
+            "service.name": cfg.service_name,
+            "deployment.environment": cfg.environment,
+            "bondfoundry.framework": "FINOS-AIGF",
+            "bondfoundry.framework.version": "2.0",
+        }
+    )
+    provider = TracerProvider(
+        resource=resource,
+        sampler=ParentBased(TraceIdRatioBased(cfg.sample_ratio)),
+    )
+    if cfg.exporter_endpoint:
+        provider.add_span_processor(
+            BatchSpanProcessor(OTLPSpanExporter(endpoint=cfg.exporter_endpoint))
+        )
+    return provider
+
+
 def init_tracing(service_name: str, *, config: OTelConfig | None = None) -> None:
     """Boot the global tracer provider for this process.
 
@@ -118,21 +138,7 @@ def init_tracing(service_name: str, *, config: OTelConfig | None = None) -> None
         logger.info("OTEL_EXPORTER_OTLP_ENDPOINT unset; tracing disabled for %s", service_name)
         return
 
-    resource = Resource.create(
-        {
-            "service.name": cfg.service_name,
-            "deployment.environment": cfg.environment,
-            "bondfoundry.framework": "FINOS-AIGF",
-            "bondfoundry.framework.version": "2.0",
-        }
-    )
-    provider = TracerProvider(
-        resource=resource,
-        sampler=ParentBased(TraceIdRatioBased(cfg.sample_ratio)),
-    )
-    provider.add_span_processor(
-        BatchSpanProcessor(OTLPSpanExporter(endpoint=cfg.exporter_endpoint))
-    )
+    provider = _build_provider(cfg)
     trace.set_tracer_provider(provider)
 
     _PROPAGATOR = CompositePropagator(
