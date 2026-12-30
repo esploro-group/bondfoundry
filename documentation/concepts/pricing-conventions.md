@@ -76,7 +76,7 @@ sum(cf_i / (1 + y) ** t_i) = target_dirty
 where `t_i` is `CashflowEngine.year_fraction(settlement_date, cf_i.payment_date, instrument.day_count)` and `target_dirty = clean_price * face_value / 100 + accrued`.
 
 - Solver: Newton-Raphson in `Decimal`, starting at `ytm = coupon / 100`, up to `100` iterations.
-- Stopping criteria: trial PV (quantized to `0.0001`, `ROUND_HALF_UP`) within `tolerance = 0.00001` of `target_dirty`, derivative `|dpv| < 0.0001`, or `ytm` leaving `[-0.1, 1]`.
+- Stopping criteria: the solver accepts a trial PV (quantized to `0.0001`, `ROUND_HALF_UP`) within `tolerance = 0.00001` of `target_dirty`. A derivative with `|dpv| < 0.0001` keeps the current estimate. If the trial yield leaves `[-0.1, 1]` or the iteration limit is exhausted, the solver returns `None` and the desk reports `ytm_pct: null`.
 - Precision: `_calculate_ytm()` returns a decimal fraction quantized to `0.000001` (`ROUND_HALF_UP`). In `desk/analytics.py`, `price()` and `yield_from_price()` multiply by `100` and format `ytm_pct` to four decimal places (`0.0001%`, hundredths of a basis point), while `spreads()` formats `ytm_pct` to six decimal places (`0.000001%`).
 
 ### Converting between annual and semi-annual yields

@@ -77,6 +77,10 @@ class TestPricing:
         expected = D(100) / (D("1.04") ** 5)  # USD T+1 settles 2025-06-03, exactly 5y 30/360
         assert D(p["clean_price"]) == pytest.approx(expected, abs=D("0.001"))
 
+    @pytest.mark.parametrize("clean_price", ["1", "500"])
+    def test_yield_outside_solver_range(self, clean_price: str) -> None:
+        assert analytics.yield_from_price(UST, D(clean_price), VD)["ytm_pct"] is None
+
     def test_yield_from_price_inverts_price(self) -> None:
         p = analytics.price(UST, MarketInput(flat_yield_pct=D("4.65")), VD)
         y = analytics.yield_from_price(UST, D(p["clean_price"]), VD)

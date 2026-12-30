@@ -321,5 +321,7 @@ class BondPricingEngine:
                 break
             ytm -= diff / dpv
             if ytm < Decimal("-0.1") or ytm > 1:
-                break
+                return None
+        else:
+            return None
         return ytm.quantize(yield_quantum, rounding=ROUND_HALF_UP)

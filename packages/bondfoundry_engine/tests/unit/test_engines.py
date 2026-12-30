@@ -314,6 +314,12 @@ class TestCashflowEngine:
 class TestBondPricingEngine:
     """Test BondPricingEngine."""
 
+    def test_yield_iteration_limit(self, sample_bond: Instrument) -> None:
+        engine = BondPricingEngine()
+        args = (sample_bond, Decimal("95"), date(2024, 1, 15))
+        assert engine._calculate_ytm(*args, max_iterations=1) is None
+        assert engine._calculate_ytm(*args) is not None
+
     def test_price_bond_basic(self, sample_bond, flat_curve):
         """Test basic bond pricing."""
         engine = BondPricingEngine()
