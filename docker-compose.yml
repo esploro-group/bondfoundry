@@ -1,3 +1,17 @@
+# Every BondFoundry service runs as a non-root user (set in its image) with a
+# read-only root filesystem, no Linux capabilities and no privilege escalation,
+# the same constraints as the Kubernetes manifests. /tmp is a tmpfs; the agent's
+# session database lives in the agentdata volume. deploy/README.md lists the
+# writable paths for each image.
+x-hardened: &hardened
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -17,6 +31,7 @@ services:
 
   # One-shot: apply Alembic migrations and seed the demo tenant / user / portfolio.
   migrate:
+    <<: *hardened
     build:
       context: .
       dockerfile: Dockerfile.engine
@@ -39,6 +54,7 @@ services:
     restart: "no"
 
   engine-rest:
+    <<: *hardened
     image: ghcr.io/esploro-group/bondfoundry-engine:${BONDFOUNDRY_TAG:-dev}
     command: ["bondfoundry-engine"]
     depends_on:
@@ -60,6 +76,7 @@ services:
   # agent and fix-gateway read the same .env and send it. Outside
   # BONDFOUNDRY_ENV=dev the server will not start without a token.
   engine-mcp:
+    <<: *hardened
     image: ghcr.io/esploro-group/bondfoundry-engine:${BONDFOUNDRY_TAG:-dev}
     command: ["bondfoundry-mcp", "--mode", "governed"]
     depends_on:
@@ -79,6 +96,7 @@ services:
       - ./config:/app/config:ro
 
   control-plane:
+    <<: *hardened
     image: ghcr.io/esploro-group/bondfoundry-engine:${BONDFOUNDRY_TAG:-dev}
     command: ["bondfoundry-control-plane"]
     depends_on:
@@ -94,6 +112,7 @@ services:
       - "127.0.0.1:6000:6000"
 
   worker:
+    <<: *hardened
     image: ghcr.io/esploro-group/bondfoundry-engine:${BONDFOUNDRY_TAG:-dev}
     command: ["bondfoundry-worker"]
     depends_on:
@@ -106,6 +125,7 @@ services:
       BONDFOUNDRY_FASTWORKER_CONTROL_PLANE: tcp://control-plane:6000
 
   agent:
+    <<: *hardened
     build:
       context: .
       dockerfile: Dockerfile.agent
@@ -127,6 +147,7 @@ services:
       - agentdata:/app/data
 
   web:
+    <<: *hardened
     build:
       context: .
       dockerfile: Dockerfile.web
@@ -146,6 +167,7 @@ services:
       COLLECTOR_OTLP_ENABLED: "true"
 
   notifications:
+    <<: *hardened
     image: ghcr.io/esploro-group/bondfoundry-engine:${BONDFOUNDRY_TAG:-dev}
     command: ["bondfoundry-notifications"]
     depends_on:
@@ -161,6 +183,7 @@ services:
       BONDFOUNDRY_WORKSPACE_URL: http://localhost:5173
 
   fix-gateway:
+    <<: *hardened
     image: ghcr.io/esploro-group/bondfoundry-engine:${BONDFOUNDRY_TAG:-dev}
     command: ["bondfoundry-fix-acceptor"]
     depends_on:

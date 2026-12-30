@@ -3,4 +3,7 @@
 # the engine REST/MCP. docker compose runs workers from the engine image directly.
 ARG ENGINE_IMAGE=ghcr.io/esploro-group/bondfoundry-engine:edge
 FROM ${ENGINE_IMAGE}
+# Restated so the worker stays non-root even if ENGINE_IMAGE points at an image
+# built from an older Dockerfile.engine.
+USER 1000:1000
 CMD ["bondfoundry-worker"]
