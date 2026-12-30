@@ -48,6 +48,7 @@ Notable changes to BondFoundry. The format follows
 
 ### Changed
 
+- The copyright holder in `LICENSE`, the package `LICENSE` files and the docs footer is now Skelf Research Limited and the BondFoundry contributors.
 - The engine, agent and MCP images are two-stage builds whose runtime stage has no `uv` or `pip`, and they all run as UID/GID 1000 (the MCP image moves from UID 10001). `docker-compose.yml` runs every BondFoundry service with a read-only root filesystem, a `/tmp` tmpfs, no capabilities and `no-new-privileges`; the Kubernetes manifests add a `/tmp` `emptyDir`, `runAsGroup` and the `RuntimeDefault` seccomp profile; CI checks that every image, `mcp` and `worker` included, has a non-root default user (#59).
 - Web UI moves to Vite 8.4 and `@vitejs/plugin-vue` 6.1, upgraded together
   for compatible peer dependencies (#332).
