@@ -375,7 +375,7 @@ jobs:
         run: lake build
 
       - name: Audit theorem axioms
-        run: lake env lean BondDayCount/Audit.lean
+        run: python3 scripts/check_axioms.py
 
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2

@@ -28,13 +28,19 @@ change could alter February month-end starts and is outside issue #120's transcr
 
 ```bash
 lake build
-lake env lean BondDayCount/Audit.lean
+python3 scripts/check_axioms.py
 ```
 
-`Audit.lean` reports only Lean's standard axioms for every theorem.
+`Audit.lean` prints the axiom dependencies, and `scripts/check_axioms.py` fails
+if a proof uses `sorryAx` or an axiom outside the standard allow-list
+(`propext`, `Classical.choice`, `Quot.sound`).
 
-The shared JSON cases are also checked against Python by:
+The shared JSON cases are checked against Python by:
 
 ```bash
 uv run pytest packages/bondfoundry_engine/tests/unit/test_day_count_lean_cases.py -q
 ```
+
+The same test module also parses the literals in `BondDayCount/Examples.lean`
+and verifies that they remain in sync with `day_count_cases.json`. Each Lean
+example pair records its source comment for standalone audit review.
