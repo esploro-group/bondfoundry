@@ -508,3 +508,13 @@ def test_batch_risk_rows_names_the_bad_number(column: str, value: str) -> None:
     assert bad_row["error"] == f"ValueError: {column} must be a finite number, got {value!r}"
     assert good_row["error"] is None
     assert good_row["market_value"] is not None
+
+
+def test_batch_risk_missing_curve_lists_supplied_currencies() -> None:
+    position = {"currency": "JPY", "coupon_pct": 4, "maturity_date": "2030-01-01"}
+    nodes = [CurveNode(tenor_years=D("5"), rate_pct=D("3"))]
+    result = analytics.batch_risk([position], VD, curves={"usd": nodes, "EUR": nodes})
+    error = result["rows"][0]["error"]
+    assert "no JPY curve" in error
+    assert "EUR, USD" in error
+    assert "file" not in error
