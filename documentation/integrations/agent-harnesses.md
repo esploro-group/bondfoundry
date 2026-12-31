@@ -305,6 +305,28 @@ yield ... and its CS01 on 10mm", called `bond_spreads` (41.2621 bp for both, sin
 benchmark is flat) and `bond_risk` at the bond's own yield of 4.512621% (CS01 6,763.11 USD
 per bp), and tabulated each figure with the tool it came from.
 
+## Checking the skills
+
+Does the plugin load the right skill for a request, and does that skill decline to make up a
+market? `evals/skills/battery.yaml` holds the prompts and what each one must do, and
+`scripts/eval_skill_behaviours.py` runs them against a real session:
+
+```sh
+uv run python scripts/eval_skill_behaviours.py --model <model>
+```
+
+Each case starts `claude -p --plugin-dir .` in an empty directory with `--allowedTools
+"Skill,mcp__plugin_bondfoundry_bondfoundry__*"` — only the Skill and BondFoundry MCP tools are
+granted — and the script reads the skill it loaded, the BondFoundry tool calls and the final
+answer from the stream-json output. The battery covers the three skills on matching requests, a
+request with no market data (a question, not a made-up curve), a trade above the materiality
+threshold (`RequireHumanApproval`, the verbatim `rule_text` and its `rule_source`) and an MNPI
+tip (`MNPI suspected: yes`, nothing priced).
+
+It needs `claude` with an API key and `bondfoundry-mcp` on `PATH` (see
+[Install BondFoundry](#install-bondfoundry)), so it is a manual job, not part of CI. The
+results of the last run, and the model they came from, are in `evals/skills/RESULTS.md`.
+
 ## Troubleshooting
 
 | Symptom | Fix |
