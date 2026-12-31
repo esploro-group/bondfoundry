@@ -7,6 +7,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[4]
 KUBERNETES = ROOT / "deploy/kubernetes"
+KUBERNETES_BASE = KUBERNETES / "base"
 
 
 def _keyword(call: ast.expr | None, name: str) -> str | None:
@@ -76,17 +77,17 @@ def _container_env(path: Path) -> list[dict[str, str]]:
 
 
 def test_base_ships_no_secret() -> None:
-    """``kubectl apply -k deploy/kubernetes/`` must not create placeholder credentials."""
-    resources = yaml.safe_load((KUBERNETES / "kustomization.yaml").read_text())["resources"]
+    """``kubectl apply -k deploy/kubernetes/base/`` must not create placeholder credentials."""
+    resources = yaml.safe_load((KUBERNETES_BASE / "kustomization.yaml").read_text())["resources"]
     for resource in resources:
-        for doc in yaml.safe_load_all((KUBERNETES / resource).read_text()):
+        for doc in yaml.safe_load_all((KUBERNETES_BASE / resource).read_text()):
             assert not doc or doc.get("kind") != "Secret", resource
-    assert not (KUBERNETES / "secret.yaml").exists()
+    assert not (KUBERNETES_BASE / "secret.yaml").exists()
 
 
 def test_kubernetes_env_names() -> None:
     allowed = _service_env_names()
-    config = yaml.safe_load((KUBERNETES / "configmap.yaml").read_text())["data"]
+    config = yaml.safe_load((KUBERNETES_BASE / "configmap.yaml").read_text())["data"]
     assert config.keys() <= allowed, config.keys() - allowed
     assert config["BONDFOUNDRY_ENV"] == "prod"
 
@@ -96,7 +97,7 @@ def test_kubernetes_env_names() -> None:
     assert keys <= allowed, keys - allowed
 
     for name in ("api-deployment.yaml", "worker-deployment.yaml", "migration-job.yaml"):
-        env = _container_env(KUBERNETES / name)
+        env = _container_env(KUBERNETES_BASE / name)
         names = {item["name"] for item in env}
         assert names <= allowed, (name, names - allowed)
         # Secrets arrive as mounted files, never as plain variables.

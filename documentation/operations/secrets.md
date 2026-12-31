@@ -60,7 +60,7 @@ With `BONDFOUNDRY_ENV=prod` the engine refuses to start when:
 
 ## Kubernetes
 
-`kubectl apply -k deploy/kubernetes/` does not create a Secret. Create
+`kubectl apply -k deploy/kubernetes/base/` does not create a Secret. Create
 `bondfoundry-secrets` yourself, then apply the base:
 
 - **Secret manager**: `deploy/kubernetes/examples/secrets/external-secret.yaml`

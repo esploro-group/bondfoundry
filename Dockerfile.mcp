@@ -2,12 +2,37 @@
 #
 # Default: the stateless desk server over stdio. Needs no database, so MCP
 # clients can run it directly:
-#   docker run -i --rm ghcr.io/esploro-group/bondfoundry-mcp
+#   docker run -i --rm --read-only ghcr.io/esploro-group/bondfoundry-mcp
 # Streamable HTTP instead:
-#   docker run --rm -p 8765:8765 ghcr.io/esploro-group/bondfoundry-mcp \
+#   docker run --rm --read-only --tmpfs /tmp -p 8765:8765 \
+#     ghcr.io/esploro-group/bondfoundry-mcp \
 #     --mode desk --transport streamable-http --host 0.0.0.0
 # The governed server (`--mode governed`) needs DATABASE_URL and the
 # rest of the stack; see docker-compose.yml.
+
+# Build stage: uv resolves the locked workspace into /app/.venv.
+FROM python:3.12-slim AS build
+
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1 \
+    UV_LINK_MODE=copy \
+    UV_COMPILE_BYTECODE=1 \
+    UV_PYTHON_DOWNLOADS=never
+
+WORKDIR /app
+RUN pip install --no-cache-dir uv==0.11.11
+
+COPY pyproject.toml uv.lock README.md LICENSE ./
+COPY packages ./packages
+COPY config ./config
+
+# Workspace members are installed editable, so their source stays under
+# packages/. Compile it here: a read-only root filesystem cannot take
+# __pycache__ at run time.
+RUN uv sync --frozen --no-dev --package bondfoundry-engine \
+ && python -m compileall -q packages
+
+# Runtime stage: the virtualenv, config and source only; no uv and no pip.
 FROM python:3.12-slim
 
 LABEL org.opencontainers.image.title="bondfoundry-mcp" \
@@ -17,24 +42,20 @@ LABEL org.opencontainers.image.title="bondfoundry-mcp" \
       io.modelcontextprotocol.server.name="io.github.esploro-group/bondfoundry"
 
 ENV PYTHONUNBUFFERED=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    PIP_NO_CACHE_DIR=1 \
-    UV_LINK_MODE=copy \
-    UV_COMPILE_BYTECODE=1
+    PATH="/app/.venv/bin:$PATH" \
+    BONDFOUNDRY_POLICY_FILE=/app/config/policy.yaml
 
 WORKDIR /app
-RUN pip install --no-cache-dir uv==0.11.11
 
-COPY pyproject.toml uv.lock README.md LICENSE ./
-COPY packages ./packages
-COPY config ./config
+# Same UID/GID as the engine and agent images and the Kubernetes manifests.
+# Nothing in the image needs to be writable at run time except /tmp.
+RUN python -m pip uninstall --yes --quiet pip \
+ && groupadd --gid 1000 bondfoundry \
+ && useradd --uid 1000 --gid 1000 --home-dir /app --no-create-home bondfoundry
 
-RUN uv sync --frozen --no-dev --package bondfoundry-engine \
- && useradd --system --uid 10001 --home /app bondfoundry
-USER bondfoundry
+COPY --from=build /app /app
 
-ENV PATH="/app/.venv/bin:$PATH" \
-    BONDFOUNDRY_POLICY_FILE=/app/config/policy.yaml
+USER 1000:1000
 
 EXPOSE 8765
 ENTRYPOINT ["bondfoundry-mcp"]

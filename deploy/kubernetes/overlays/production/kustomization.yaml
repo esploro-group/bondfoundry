@@ -4,13 +4,16 @@ kind: Kustomization
 namespace: bondfoundry
 
 resources:
-  - ../../
-  - ../../migration-job.yaml
+  - ../../base
+  # Run deploy/kubernetes/base/migration-job.yaml separately and wait for it to
+  # complete before applying this overlay (see docs/runbooks/deployment.md).
 
 namePrefix: prod-
 
-commonLabels:
-  environment: production
+labels:
+  - pairs:
+      environment: production
+    includeSelectors: true
 
 replicas:
   - name: bondfoundry-api
@@ -44,6 +47,7 @@ patches:
 
 configMapGenerator:
   - name: bondfoundry-config
+    namespace: bondfoundry
     behavior: merge
     literals:
       - BONDFOUNDRY_ENV=prod

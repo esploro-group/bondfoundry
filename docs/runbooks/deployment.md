@@ -131,7 +131,7 @@ docker compose -f docker-compose.prod.yml up -d --no-deps worker
 ### Create Namespace
 
 ```bash
-kubectl apply -f deploy/kubernetes/namespace.yaml
+kubectl apply -f deploy/kubernetes/base/namespace.yaml
 ```
 
 ### Configure Secrets
@@ -165,7 +165,7 @@ kubectl logs -n bondfoundry-staging -l app=bondfoundry -f
 
 ```bash
 # Run database migrations first
-kubectl apply -f deploy/kubernetes/migration-job.yaml
+kubectl apply -f deploy/kubernetes/base/migration-job.yaml
 kubectl wait --for=condition=complete job/bondfoundry-migration -n bondfoundry
 
 # Apply production configuration

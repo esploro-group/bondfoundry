@@ -4,12 +4,14 @@ kind: Kustomization
 namespace: bondfoundry-staging
 
 resources:
-  - ../../
+  - ../../base
 
 namePrefix: staging-
 
-commonLabels:
-  environment: staging
+labels:
+  - pairs:
+      environment: staging
+    includeSelectors: true
 
 replicas:
   - name: bondfoundry-api
@@ -32,6 +34,7 @@ patches:
 
 configMapGenerator:
   - name: bondfoundry-config
+    namespace: bondfoundry
     behavior: merge
     literals:
       - BONDFOUNDRY_ENV=staging

@@ -27,16 +27,29 @@ testing does not publish to `esploro-group`.
 
 ## Container user and writable paths
 
-The `engine`, `agent` and `web` images do not run as root and work with a read-only root filesystem:
+Every image built from this repo runs as a fixed, numeric, non-root user and works with a
+read-only root filesystem, no Linux capabilities and no privilege escalation (Pod Security
+`restricted`). The Python images are two-stage builds: the runtime stage holds the virtualenv,
+`config/` and the source, with no `uv` or `pip`, and the source is compiled at build time so
+nothing writes `__pycache__` at run time.
 
 | Image | Default user | Port | Writable paths |
 |---|---|---|---|
-| `engine` (also the worker) | 1000:1000 | 8000, 8001, 6000, 9876 | `/tmp` |
+| `engine` (also `worker`) | 1000:1000 | 8000, 8001, 6000, 9876 | `/tmp` |
 | `agent` | 1000:1000 | 9000 | `/tmp`, `/app/data` (session database) |
+| `mcp` | 1000:1000 | 8765 (HTTP; stdio by default) | `/tmp` |
 | `web` | 101:101 | 8080 | `/tmp` |
 
-They also run under an arbitrary UID in group 0, as on OpenShift.
-`bash scripts/smoke/images.sh` starts each one both ways and checks that they answer.
+Mount `/tmp` as a tmpfs (`--tmpfs /tmp`, compose `tmpfs:`, or a Kubernetes `emptyDir`) and
+`/app/data` as a volume. The images also run under an arbitrary UID in group 0, as on
+OpenShift. `docker-compose.yml` applies `read_only: true`, `tmpfs: [/tmp]`,
+`cap_drop: [ALL]` and `no-new-privileges` to every BondFoundry service (not to the
+third-party `postgres` and `jaeger` images), and `deploy/kubernetes` sets the matching
+`securityContext` with an `emptyDir` on `/tmp`.
+
+`bash scripts/smoke/images.sh` checks that every image's default user is a non-root numeric
+UID, then starts each one both ways with the same constraints and checks that it answers.
+CI runs it in the `docker-build` job.
 
 `docker compose` keeps the agent's session database in the `agentdata` volume. To carry over
 a `./data/agent.db` from an earlier checkout, run this before `docker compose up`:
@@ -71,7 +84,7 @@ docker compose run --rm --no-deps --user 0 -v "$PWD/data:/old:ro" agent \
 
 2. **Apply manifests**:
    ```bash
-   kubectl apply -k deploy/kubernetes/
+   kubectl apply -k deploy/kubernetes/base/
    ```
 
 3. **Verify deployment**:
