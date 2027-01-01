@@ -125,8 +125,8 @@ smuggle parameters past the policy gate. The accepted set for
 |---|---|---|---|
 | 11 | ClOrdID | yes | Round-tripped on every ExecutionReport |
 | 55 | Symbol | yes | ISIN, 12 chars |
-| 48 | SecurityID | optional | duplicate of Symbol for OMS displays |
-| 22 | SecurityIDSource | optional | "4" = ISIN |
+| 48 | SecurityID | optional | must equal Symbol when present (sent with tag 22) |
+| 22 | SecurityIDSource | optional | must be "4" (ISIN) when present (sent with tag 48) |
 | 54 | Side | yes | "1" Buy, "2" Sell |
 | 38 | OrderQty | yes | decimal |
 | 40 | OrdType | yes | "1" Market, "2" Limit |
