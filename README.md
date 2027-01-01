@@ -158,10 +158,10 @@ having a working control. These are the controls that run on governed calls toda
 | AIR-SEC-24, AIR-OP-18 | HMAC-signed approval envelopes, dual approval for T3 |
 | AIR-PREV-18 | Least-privilege actors: portfolio roles and LLM-blocked tool lists |
 | AIR-OP-14 | Eval batteries with AIGF coverage reporting |
+| AIR-PREV-19 | Every governed tool call is checked against the tool's argument schema and the prompt firewall before it runs; refusals are audited |
 
 Many other rows cite modules that exist and
-are unit-tested but that no server calls yet: the argument-schema check and prompt
-firewall (AIR-PREV-19), PII redaction, the credential scrubber, the MCP supply-chain
+are unit-tested but that no server calls yet: PII redaction, the credential scrubber, the MCP supply-chain
 allowlist, rate limits, model pinning, citations, multi-agent isolation, the agent-side
 least-privilege filter and the agent-state hash chain. Wiring them in is tracked in
 [#2](https://github.com/esploro-group/bondfoundry/issues/2). Over HTTP the governed

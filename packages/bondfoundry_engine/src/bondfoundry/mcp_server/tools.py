@@ -1,13 +1,19 @@
 """MCP tools exposed by the BondFoundry engine.
 
-Every tool runs the policy gate before executing. The agent loop sees
-one of three shapes from each tool:
+Before a tool runs, :mod:`.argument_guard` checks its raw arguments
+against the tool's schema and the prompt firewall; a refused call is
+audited and never reaches the handler. Every tool then runs the policy
+gate before executing. The agent loop sees one of three shapes from each
+tool:
 
 - **Success** — the structured result dict (the bond price, the trade row, …)
 - **HITL envelope** — ``{"requires_human_approval": true, ...}`` when the
   gate routes the action to a human; no mutation happens.
 - **PolicyViolation error** — when the gate Denies; FastMCP returns it
-  as a tool error with the verbatim rule text in the message.
+  as a tool error with the verbatim rule text in the message. An
+  argument-guard refusal is also a tool error, whose text is the JSON
+  refusal envelope (``policy_violation.reason`` is ``SCHEMA_VIOLATION``
+  or ``PROMPT_INJECTION``).
 """
 
 from __future__ import annotations
@@ -40,8 +46,9 @@ from ..repositories import (
     CurveRepository,
     InstrumentRepository,
 )
+from .argument_guard import install_argument_guard
 from .gate import ToolAuditScope, enforce, record_tool_allow
-from .tool_docs import tool_meta
+from .tool_docs import GOVERNED_TOOL_DOCS, tool_meta
 
 logger = logging.getLogger("bondfoundry.mcp_server.tools")
 
@@ -982,6 +989,10 @@ def register_tools(mcp: FastMCP, config: PolicyConfig) -> None:
             )
             await session.commit()
             return payload
+
+    # Schema validation + prompt firewall on every governed tool (AIR-PREV-19).
+    # Raises if any governed tool is missing or has no schema.
+    install_argument_guard(mcp, GOVERNED_TOOL_DOCS, Session)
 
 
 __all__ = ["register_tools"]

@@ -314,6 +314,49 @@ async def enforce_as(
     raise PolicyViolation(envelope)
 
 
+async def record_argument_check(
+    session: AsyncSession,
+    *,
+    actor_id: str,
+    tenant_id: str,
+    tool: str,
+    event_type: AuditEventType,
+    portfolio_id: str | None,
+    request_payload: dict,
+    result: dict,
+    rule_text: str,
+    rule_source: str,
+    framework_ref: dict,
+    correlation_id: str | None = None,
+) -> None:
+    """Write and commit the audit row for an argument-guard finding.
+
+    Called by :mod:`.argument_guard` before the tool handler runs, so a
+    refused call leaves this row and nothing else. Committed here: the
+    refusal must be durable even though the tool never opens a transaction.
+    """
+    actor = await resolve_or_provision(session, actor_id, tenant_id)
+    await _add_chained(
+        session,
+        AuditEvent(
+            tenant_id=tenant_id,
+            actor_id=actor.id,
+            actor_kind=actor.kind.value,
+            portfolio_id=portfolio_id,
+            tool=tool,
+            tier=tier_for_tool(tool).value,
+            event_type=event_type,
+            request_payload=request_payload,
+            result=result,
+            rule_text=rule_text,
+            rule_source=rule_source,
+            correlation_id=correlation_id,
+            framework_ref=framework_ref,
+        ),
+    )
+    await session.commit()
+
+
 async def record_tool_allow(
     session: AsyncSession,
     *,

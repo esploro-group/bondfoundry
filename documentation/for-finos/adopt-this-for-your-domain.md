@@ -12,7 +12,7 @@ BondFoundry's fixed-income engine is the demo workload. The governance machinery
 - `packages/bondfoundry_authlib/` — OIDC + header-trust + signed-cookie sessions + JWKS rotation
 - `packages/bondfoundry_eval/` — four-dimension harness + coverage dimension
 - `packages/bondfoundry_finos/` — mapping, cross-framework, evidence pack, submission rendering, badges
-- `packages/bondfoundry_engine/src/bondfoundry/{audit,governance,mcp_server/{auth,gate,supply_chain,prompt_firewall,pii_redaction,schema}}.py` — the audit chain, governance modules and MCP plumbing. Of these, `auth`, `gate` and the audit chain run on every governed call today; `supply_chain`, `prompt_firewall`, `pii_redaction`, `schema` and the `governance/` modules are library code that is not called yet ([#2](https://github.com/esploro-group/bondfoundry/issues/2))
+- `packages/bondfoundry_engine/src/bondfoundry/{audit,governance,mcp_server/{auth,gate,supply_chain,prompt_firewall,pii_redaction,schema}}.py` — the audit chain, governance modules and MCP plumbing. Of these, `auth`, `gate`, the audit chain, `schema` and `prompt_firewall` (through `argument_guard`) run on every governed call today; `supply_chain`, `pii_redaction` and the `governance/` modules are library code that is not called yet ([#2](https://github.com/esploro-group/bondfoundry/issues/2))
 - The full `documentation/for-finos/` branch — the framework-aligned docs survive any workload swap
 
 ## What you replace

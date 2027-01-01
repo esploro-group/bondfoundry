@@ -1,12 +1,20 @@
 """Prompt-injection defence (AIR-SEC-10, AIR-SEC-25).
 
-Pattern + heuristic detection on every free-text field crossing the
-MCP boundary. Three response modes via ``BONDFOUNDRY_PROMPT_FIREWALL_MODE``:
+Pattern + heuristic detection on free text crossing the MCP boundary.
+Four modes via ``BONDFOUNDRY_PROMPT_FIREWALL_MODE``:
 
 - ``off`` — pass through unchanged
-- ``detect`` — emit ``PROMPT_INJECTION_SUSPECTED`` audit; pass through
-- ``detect-and-sanitise`` (default) — replace matched patterns with a marker; emit audit
-- ``block`` — raise ``PromptInjectionBlocked``; tool returns 400
+- ``detect`` — report matches; pass through
+- ``detect-and-sanitise`` (default) — replace matched patterns with a marker
+- ``block`` — raise ``PromptInjectionBlocked``
+
+An unrecognised mode value resolves to ``block`` (fail closed).
+
+Governed tool calls: ``argument_guard`` runs every string argument through
+:func:`apply_firewall`. Tool arguments are never rewritten, so on that path
+a match under ``detect-and-sanitise`` or ``block`` refuses the call with a
+``PROMPT_INJECTION_BLOCKED`` audit row, and ``detect`` writes a
+``PROMPT_INJECTION_SUSPECTED`` row and lets the call through.
 
 The pattern set is small + conservative. Adopters wanting heavier
 detection (LLM-as-judge, classifier model) override
@@ -87,11 +95,22 @@ def sanitise(text: str) -> str:
     return text
 
 
+def current_mode() -> FirewallMode:
+    """The mode from ``BONDFOUNDRY_PROMPT_FIREWALL_MODE``; unknown values mean ``block``."""
+    raw = os.environ.get("BONDFOUNDRY_PROMPT_FIREWALL_MODE", FirewallMode.DETECT_AND_SANITISE.value)
+    try:
+        return FirewallMode(raw.strip().lower())
+    except ValueError:
+        logger.warning(
+            "unknown BONDFOUNDRY_PROMPT_FIREWALL_MODE %r; using 'block'",
+            raw,
+        )
+        return FirewallMode.BLOCK
+
+
 def apply_firewall(text: str, *, mode: FirewallMode | None = None) -> FirewallResult:
     """Apply the firewall in ``mode``; return the (possibly modified) text + matches."""
-    mode = mode or FirewallMode(
-        os.environ.get("BONDFOUNDRY_PROMPT_FIREWALL_MODE", FirewallMode.DETECT_AND_SANITISE.value)
-    )
+    mode = mode or current_mode()
     if mode is FirewallMode.OFF:
         return FirewallResult(sanitised=text, matches=[])
     matches = detect_patterns(text)
@@ -107,6 +126,7 @@ __all__ = [
     "FirewallResult",
     "PromptInjectionBlocked",
     "apply_firewall",
+    "current_mode",
     "detect_patterns",
     "sanitise",
 ]

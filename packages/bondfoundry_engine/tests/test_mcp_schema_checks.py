@@ -17,7 +17,6 @@ def _trade(**overrides: Any) -> dict[str, Any]:
         "price": "99.5",
         "trade_date": "2026-05-28",
         "rationale": "Rebalance duration toward the benchmark target.",
-        "citations": ["https://example.com/policy"],
     }
     args.update(overrides)
     return args

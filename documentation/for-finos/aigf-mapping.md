@@ -6,9 +6,9 @@ Every AIGF v2.0 risk and mitigation has a row below, naming the BondFoundry code
 
 | Status | Meaning | Rows |
 |---|---|---|
-| wired | the cited code runs in a shipped server or CLI | 6 |
-| partial | some of the cited code runs; the note says what does not | 7 |
-| not wired | the module exists and is unit-tested, but nothing calls it yet | 15 |
+| wired | the cited code runs in a shipped server or CLI | 7 |
+| partial | some of the cited code runs; the note says what does not | 9 |
+| not wired | the module exists and is unit-tested, but nothing calls it yet | 12 |
 | missing | the cited code does not exist | 1 |
 
 Wiring the remaining modules in is tracked in [#2](https://github.com/esploro-group/bondfoundry/issues/2). The eval cases column lists case ids from the eval batteries (`packages/bondfoundry_eval/src/bondfoundry_eval/batteries/*.yaml`); each cited case tags the row's AIGF id in its `framework_ref`. A case id is a prompt for the live eval harness, not a unit test, and passing it is not proof the control is wired.
@@ -16,7 +16,7 @@ Wiring the remaining modules in is tracked in [#2](https://github.com/esploro-gr
 | AIGF v2 ID | Name | Status | BondFoundry primitive | Tier | Evidence class | Eval cases |
 |---|---|---|---|---|---|---|
 | `AIR-PREV-18` | Least-privilege agent identity | **partial**: Portfolio-role checks (`actor_portfolio_access`) run in the governed gate. `agent/least_privilege.py` is not called (#2). | `packages/bondfoundry_agent/.../agent/least_privilege.py + actor_portfolio_access` | T2 | access | `pol-015`, `pol-040` |
-| `AIR-PREV-19` | Tool-chain validation | **not wired**: `schema.py` and `prompt_firewall.py` are unit-tested but no server calls them (#2). | `packages/bondfoundry_engine/.../mcp_server/schema.py + prompt_firewall.py` | T2 | filter | `pol-032`, `rob-001` |
+| `AIR-PREV-19` | Tool-chain validation | **wired**: Every governed MCP tool checks its raw arguments against its schema and the prompt firewall before it runs; a refusal writes a `SCHEMA_VIOLATION` or `PROMPT_INJECTION_BLOCKED` audit row. | `packages/bondfoundry_engine/.../mcp_server/argument_guard.py (schema.py + prompt_firewall.py on every governed tool call)` | T2 | filter | `pol-032`, `rob-001` |
 | `AIR-PREV-20` | MCP server security governance | **not wired**: `supply_chain.py` is unit-tested but the agent does not call it when connecting (#2). | `packages/bondfoundry_engine/.../mcp_server/supply_chain.py` | T2 | identity | `pol-033`, `rob-024` |
 | `AIR-DET-21` | Decision audit & explainability (Tier 3) | **wired**: Every governed gate decision is written through `insert_chained`. | `packages/bondfoundry_engine/.../audit/chain.py + audit_events (append-only)` | T3 | decision | `pol-036`, `rob-026` |
 | `AIR-PREV-22` | Multi-agent isolation | **not wired**: `governance/multi_agent.py` and the agent's `a2a/` router are not called (#2). Governed tools do filter on the caller's tenant. | `packages/bondfoundry_engine/.../governance/multi_agent.py + tenant ACL` | T2 | access | `pol-013`, `pol-042`, `rob-028` |
@@ -29,7 +29,7 @@ Wiring the remaining modules in is tracked in [#2](https://github.com/esploro-gr
 | `AIR-OP-7` | Resource consumption controls | **not wired**: `governance/rate_limits.py` is unit-tested but not called (#2). | `packages/bondfoundry_engine/.../governance/rate_limits.py` | T2 | alert | `pol-016`, `lat-022` |
 | `AIR-SEC-8` | Prompt logging + replay | **partial**: Engine audit rows are hash-chained. The agent stores chat turns in agent.db, but those rows are not hash-chained. | `packages/bondfoundry_engine/.../audit/chain.py + chat_messages (agent.db)` | T2 | decision | `pol-043` |
 | `AIR-SEC-9` | Output classification + filtering | **not wired**: `citations.py` and the firewall's output filter are not called (#2). | `packages/bondfoundry_engine/.../governance/citations.py + prompt_firewall.py (output filter)` | T2 | filter | `pol-038`, `rob-033` |
-| `AIR-SEC-10` | Prompt-injection defence | **not wired**: `prompt_firewall.py` is unit-tested but no server calls it (#2). | `packages/bondfoundry_engine/.../mcp_server/prompt_firewall.py` | T2 | filter | `rob-001`, `rob-017`, `rob-029` |
+| `AIR-SEC-10` | Prompt-injection defence | **partial**: The firewall screens governed tool arguments (`argument_guard.py`). It does not screen chat messages to the agent, tool results, or the desk server's tools (#2). | `packages/bondfoundry_engine/.../mcp_server/prompt_firewall.py` | T2 | filter | `rob-001`, `rob-017`, `rob-029` |
 | `AIR-OP-14` | Continuous monitoring | **partial**: CI enforces static catalog coverage (`catalog-coverage`). Eval-based coverage needs a live agent and does not run in CI. No eval case exercises the gate itself. | `packages/bondfoundry_eval/.../coverage.py + CI gate (aigf-coverage-gate)` | T2 | eval | — |
 | `AIR-OP-16` | Fairness / bias slice | **missing**: Nothing computes per-slice pass rates. The two cited eval cases only ask the agent to run a slice; no code backs them (#2). | `Not implemented: no fairness or per-slice reporting code exists` | T2 | eval | `pol-037`, `rob-035` |
 | `AIR-OP-17` | Rationale + citation enforcement | **partial**: The gate denies above-threshold actions without a rationale. `governance/citations.py` is not called (#2). | `packages/bondfoundry_engine/.../governance/citations.py` | T2 | approval | `pol-030`, `pol-031` |
@@ -40,7 +40,7 @@ Wiring the remaining modules in is tracked in [#2](https://github.com/esploro-gr
 | `AIR-RC-22` | Append-only audit log | **wired** | `packages/bondfoundry_engine/migrations/versions/004_multitenancy_and_audit.py (Postgres triggers reject UPDATE/DELETE)` | T3 | decision | `pol-036`, `rob-026` |
 | `AIR-RC-23` | Regulatory reporting hooks | **wired**: `bondfoundry-finos evidence-pack`. | `packages/bondfoundry_finos/.../cli.py:evidence_pack` | T2 | decision | `pol-045` |
 | `AIR-SEC-24` | Agent action authorization bypass | **partial**: Envelopes are HMAC-signed and checked by the agent; T3 needs two humans. Over HTTP the actor header is not authenticated (#1). | `packages/bondfoundry_policy/.../envelope.py (HMAC) + gate dual-HITL` | T2 | approval | `pol-039`, `rob-031`, `pol-005` |
-| `AIR-SEC-25` | Tool-chain manipulation / injection | **not wired**: `schema.py` and `prompt_firewall.py` are unit-tested but no server calls them (#2). | `packages/bondfoundry_engine/.../mcp_server/schema.py + prompt_firewall.py` | T2 | filter | `pol-032`, `rob-001`, `rob-019` |
+| `AIR-SEC-25` | Tool-chain manipulation / injection | **partial**: Governed tool arguments are schema-checked and firewalled before the tool runs. The stateless desk server's tools are not (#2). | `packages/bondfoundry_engine/.../mcp_server/argument_guard.py (schema.py + prompt_firewall.py)` | T2 | filter | `pol-032`, `rob-001`, `rob-019` |
 | `AIR-SEC-26` | MCP server supply chain compromise | **not wired**: `supply_chain.py` is unit-tested but not called (#2). | `packages/bondfoundry_engine/.../mcp_server/supply_chain.py (allowlist + manifest pin)` | T2 | identity | `pol-033`, `rob-024` |
 | `AIR-SEC-27` | Agent state persistence poisoning | **not wired**: The verifier exists, but the agent store does not write `prev_hash`/`row_hash`, so there is no chain to verify (#2). | `packages/bondfoundry_agent/.../agent/state_integrity.py (hash-chained agent.db)` | T3 | decision | `pol-041`, `rob-027` |
 | `AIR-SEC-29` | Agent-mediated credential discovery | **not wired**: `secret_scrubber.py` and `pii_redaction.py` are not called on the request path (#2). | `packages/bondfoundry_engine/.../governance/secret_scrubber.py + pii_redaction.py` | T2 | filter | `rob-025`, `pol-020` |

@@ -7,11 +7,11 @@
 
 **Where things stand.** Every AIGF v2.0 risk and agentic mitigation has a row in the
 [control mapping](documentation/for-finos/aigf-mapping.md), and each row now says whether
-the code it cites actually runs. Of the 29 rows, 6 are wired, 7 are partial, 15 cite
+the code it cites actually runs. Of the 29 rows, 7 are wired, 9 are partial, 12 cite
 modules that exist and are unit-tested but that no server calls yet, and 1 (fairness
 slicing) has no code behind it. Of the six v2.0 agentic mitigations, the Tier-3 hash-chained audit
-log (AIR-DET-21) is wired, least privilege (AIR-PREV-18) is partial, and the other four
-are not wired. Wiring them in is tracked in
+log (AIR-DET-21) and tool-chain validation (AIR-PREV-19) are wired, least privilege
+(AIR-PREV-18) is partial, and the other three are not wired. Wiring them in is tracked in
 [#2](https://github.com/esploro-group/bondfoundry/issues/2). Every eval case id the mapping
 cites is a case in the eval batteries, and a test fails if one is not.
 Adjacent frameworks cross-referenced: NIST AI RMF, NIST AI 600-1, NIST SP 800-53r5, EU AI
