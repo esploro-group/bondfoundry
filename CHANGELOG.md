@@ -76,6 +76,7 @@ Notable changes to BondFoundry. The format follows
 
 ### Fixed
 
+- A batch_risk row with no matching curve now lists the supplied currencies without assuming the curves came from a file (#352).
 - Move base Kubernetes manifests into `deploy/kubernetes/base/`, replace deprecated `commonLabels` with `labels` (`includeSelectors: true`), fix overlay `configMapGenerator` namespace matching and production migration-job reference, and verify base and overlays in CI with `kubectl kustomize` ([#357](https://github.com/esploro-group/bondfoundry/issues/357)).
 - The desk QuantLib cross-check prices bonds longer than a year with a flat yield, instead of returning "time is past max curve time" (#10).
 - bondfoundry-notifications decodes the `framework_ref` and `request_payload` JSONB columns, so Slack and Teams messages render without an `AttributeError` (#311).

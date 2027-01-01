@@ -877,7 +877,10 @@ def batch_risk_rows(
                         raise ValueError("pass `curve`, `curves`, or `flat_yield_pct`")
                     nodes = curves_by_ccy.get(currency)
                     if not nodes:
-                        raise ValueError(f"no {terms.currency} curve in the curve file")
+                        supplied = ", ".join(sorted(curves_by_ccy)) or "none"
+                        raise ValueError(
+                            f"no {terms.currency} curve supplied (available: {supplied})"
+                        )
                     market = MarketInput(curve=nodes)
                 markets[currency] = market, BatchMarket(market, valuation_date, currency)
             market, batch = markets[currency]
