@@ -262,6 +262,27 @@ def validate_new_order_single(msg: simplefix.FixMessage) -> ParsedNewOrder:
         reason = "check digit" if _ISIN_RE.match(isin) else "format"
         raise FixValidationError(f"Symbol {isin!r} is not a valid ISIN ({reason})")
 
+    security_id_raw = msg.get(FixField.SecurityID)
+    security_id_source_raw = msg.get(FixField.SecurityIDSource)
+    if (security_id_raw is None) != (security_id_source_raw is None):
+        missing = FixField.SecurityIDSource if security_id_raw is not None else FixField.SecurityID
+        raise FixValidationError(
+            f"SecurityID (48) and SecurityIDSource (22) must be sent together; missing tag {missing}",
+            ref_msg_type=FixMsgType.NewOrderSingle,
+        )
+    if security_id_raw is not None:
+        security_id = _decode(security_id_raw, tag=FixField.SecurityID)
+        if security_id != isin:
+            raise FixValidationError(
+                f"SecurityID (48) {security_id!r} does not match Symbol (55) {isin!r}",
+                ref_msg_type=FixMsgType.NewOrderSingle,
+            )
+        security_id_source = _decode(security_id_source_raw, tag=FixField.SecurityIDSource)
+        if security_id_source != "4":
+            raise FixValidationError(
+                f"SecurityIDSource (22) must be 4 (ISIN), got {security_id_source!r}",
+                ref_msg_type=FixMsgType.NewOrderSingle,
+            )
     return ParsedNewOrder(
         cl_ord_id=_require(msg, FixField.ClOrdID),
         isin=isin,
