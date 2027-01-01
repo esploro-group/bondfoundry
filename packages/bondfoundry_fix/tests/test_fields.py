@@ -130,3 +130,38 @@ def test_non_ascii_cl_ord_id_rejected():
     with pytest.raises(FixValidationError, match="tag 11: value is not ASCII") as exc_info:
         validate_new_order_single(msg)
     assert exc_info.value.ref_msg_type == FixMsgType.NewOrderSingle
+
+
+
+def test_security_id_matching_symbol_accepted():
+    msg = _new_order()
+    msg.append_pair(FixField.SecurityID, "US912828N225")
+    msg.append_pair(FixField.SecurityIDSource, "4")
+    assert validate_new_order_single(msg).isin == "US912828N225"
+
+
+def test_security_id_differing_from_symbol_rejected():
+    msg = _new_order()
+    msg.append_pair(FixField.SecurityID, "GB00B03MLX29")
+    msg.append_pair(FixField.SecurityIDSource, "4")
+    with pytest.raises(FixValidationError, match=r"SecurityID \(48\).*Symbol \(55\)"):
+        validate_new_order_single(msg)
+
+
+def test_security_id_source_must_be_isin():
+    msg = _new_order()
+    msg.append_pair(FixField.SecurityID, "US912828N225")
+    msg.append_pair(FixField.SecurityIDSource, "1")
+    with pytest.raises(FixValidationError, match=r"SecurityIDSource \(22\) must be 4"):
+        validate_new_order_single(msg)
+
+
+@pytest.mark.parametrize(
+    ("tag", "value", "missing"),
+    [(FixField.SecurityID, "US912828N225", 22), (FixField.SecurityIDSource, "4", 48)],
+)
+def test_security_id_pair_must_be_sent_together(tag, value, missing):
+    msg = _new_order()
+    msg.append_pair(tag, value)
+    with pytest.raises(FixValidationError, match=rf"missing tag {missing}"):
+        validate_new_order_single(msg)
