@@ -37,6 +37,11 @@ class AuditEventType(str, Enum):
     APPROVAL_REQUESTED = "APPROVAL_REQUESTED"
     APPROVAL_RESOLVED = "APPROVAL_RESOLVED"
     T3_SECOND_APPROVAL = "T3_SECOND_APPROVAL"
+    # Argument guard on governed MCP tool calls (AIR-PREV-19): refusals
+    # written before the tool runs, and firewall matches in ``detect`` mode.
+    SCHEMA_VIOLATION = "SCHEMA_VIOLATION"
+    PROMPT_INJECTION_BLOCKED = "PROMPT_INJECTION_BLOCKED"
+    PROMPT_INJECTION_SUSPECTED = "PROMPT_INJECTION_SUSPECTED"
 
 
 class AuditEvent(BaseNoTimestamps):

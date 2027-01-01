@@ -22,14 +22,14 @@ FINOS AIGF v2.0 added six net-new mitigations for agentic AI. This page describe
 
 ## AIR-PREV-19 — Tool-chain validation
 
-!!! warning "Status: not wired"
-    `schema.py` and `prompt_firewall.py` exist and are unit-tested, but no MCP server calls them yet. The behaviour below is the intended design.
+!!! note "Status: wired"
+    Every governed MCP tool runs the checks below before its handler.
 
 **The risk.** A malformed tool call — adversarial JSON, oversized fields, structurally valid but semantically nonsensical args — can crash the engine or leave it in a half-mutation state.
 
-**How BondFoundry implements it.** `packages/bondfoundry_engine/.../mcp_server/schema.py` ships a JSONSchema validator per tool. The MCP layer validates before `enforce()`. Schema violations write a `SCHEMA_VIOLATION` audit row + return 400.
+**How BondFoundry implements it.** `packages/bondfoundry_engine/.../mcp_server/schema.py` holds a strict JSON Schema for every governed tool (unknown arguments are rejected; a tool with no schema is refused). `mcp_server/argument_guard.py` registers each governed tool so that its raw arguments are validated against that schema and then run through `prompt_firewall.py` before FastMCP parses them, and so before the handler calls `enforce()`. A refused call writes one hash-chained `SCHEMA_VIOLATION` or `PROMPT_INJECTION_BLOCKED` audit row and returns a tool error whose text is the refusal envelope (`policy_violation.reason`, `rule_text`, `rule_source`); the tool never runs. `BONDFOUNDRY_PROMPT_FIREWALL_MODE=detect` audits firewall matches as `PROMPT_INJECTION_SUSPECTED` without refusing; `off` skips the firewall but not the schema.
 
-Paired with `prompt_firewall.py` (pattern + classifier detection on free-text fields), this closes the input-side of tool-chain manipulation.
+**Evidence.** `packages/bondfoundry_engine/tests/test_argument_guard.py`.
 
 ## AIR-PREV-20 — MCP server security governance
 

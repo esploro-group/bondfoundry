@@ -10,7 +10,7 @@ site_url: https://docs.esploro.group/bondfoundry/
 repo_url: https://github.com/esploro-group/bondfoundry
 repo_name: esploro-group/bondfoundry
 edit_uri: edit/main/documentation/
-copyright: MIT licensed. Copyright &copy; 2026 BondFoundry contributors.
+copyright: MIT licensed. Copyright &copy; 2026 Skelf Research Limited and the BondFoundry contributors.
 
 # Engineering ADRs live in `docs/`; the audience-facing site lives in `documentation/`.
 docs_dir: documentation

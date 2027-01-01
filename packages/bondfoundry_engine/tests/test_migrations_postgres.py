@@ -173,3 +173,54 @@ def test_policy_denial_is_audited_even_when_caller_discards_session() -> None:
             await engine.dispose()
 
     asyncio.run(run())
+
+
+def test_argument_guard_refusal_is_a_committed_chained_row() -> None:
+    """A schema-violating governed call leaves one chained SCHEMA_VIOLATION row (#2)."""
+    import asyncio
+    import json
+    import uuid
+
+    from bondfoundry.mcp_server.argument_guard import guard_call
+    from bondfoundry.mcp_server.auth import actor_id_var, tenant_id_var
+    from bondfoundry.models import AuditEvent, Tenant
+    from bondfoundry.models.audit import AuditEventType
+    from sqlalchemy import select
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    assert URL is not None
+    run_id = uuid.uuid4().hex[:8]
+    tenant = f"test-guard-{run_id}"
+
+    async def run() -> None:
+        engine = create_async_engine(URL.replace("postgresql://", "postgresql+asyncpg://"))
+        Session = async_sessionmaker(engine, expire_on_commit=False)
+        try:
+            async with Session() as session:
+                session.add(Tenant(id=tenant, name="guard test"))
+                await session.commit()
+            actor_id_var.set(f"llm:test-agent-{run_id}")
+            tenant_id_var.set(tenant)
+            refusal = await guard_call(
+                "delete_instrument", {"isin": "short", "rationale": "cleanup"}, Session
+            )
+            assert refusal is not None and refusal.isError
+            envelope = json.loads(refusal.content[0].text)
+            assert envelope["policy_violation"]["reason"] == "SCHEMA_VIOLATION"
+            async with Session() as session:
+                rows = (
+                    (
+                        await session.execute(
+                            select(AuditEvent).where(AuditEvent.tenant_id == tenant)
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+            assert [r.event_type for r in rows] == [AuditEventType.SCHEMA_VIOLATION]
+            assert rows[0].tool == "delete_instrument"
+            assert rows[0].row_hash is not None
+        finally:
+            await engine.dispose()
+
+    asyncio.run(run())

@@ -76,7 +76,8 @@ A2A message bus, and moving JWT handling off the deprecated `authlib.jose`.
   There is no US Treasury provider yet (#26).
 - **Governance.** A pure-function policy gate with tiers, roles, materiality and a
   session-aggregate ledger; HMAC-signed approval envelopes with dual approval for destructive
-  actions; an append-only, hash-chained audit log. Several other controls in the FINOS mapping
+  actions; an append-only, hash-chained audit log; argument-schema validation and the prompt
+  firewall on every governed tool call, with audited refusals. Several other controls in the FINOS mapping
   are library code that the servers do not call yet (#2); the mapping gives each row a status.
 - **Surfaces.** A stateless desk MCP server and CLI, a governed MCP server over Postgres, an
   agent service, a Vue workspace with an approvals queue, a FIX 4.4 acceptor (not yet connected

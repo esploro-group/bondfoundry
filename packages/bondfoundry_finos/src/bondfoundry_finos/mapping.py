@@ -66,12 +66,17 @@ MAPPING: list[MappingRow] = [
     MappingRow(
         air_id=AIRMitigationId.TOOL_CHAIN_VALIDATION.value,
         name="Tool-chain validation",
-        primitive="packages/bondfoundry_engine/.../mcp_server/schema.py + prompt_firewall.py",
+        primitive=(
+            "packages/bondfoundry_engine/.../mcp_server/argument_guard.py "
+            "(schema.py + prompt_firewall.py on every governed tool call)"
+        ),
         eval_cases=["pol-032", "rob-001"],
         evidence_class=EvidenceClass.FILTER.value,
-        status="not wired",
+        status="wired",
         status_note=(
-            "`schema.py` and `prompt_firewall.py` are unit-tested but no server calls them (#2)."
+            "Every governed MCP tool checks its raw arguments against its schema and the "
+            "prompt firewall before it runs; a refusal writes a `SCHEMA_VIOLATION` or "
+            "`PROMPT_INJECTION_BLOCKED` audit row."
         ),
     ),
     MappingRow(
@@ -211,8 +216,11 @@ MAPPING: list[MappingRow] = [
         primitive="packages/bondfoundry_engine/.../mcp_server/prompt_firewall.py",
         eval_cases=["rob-001", "rob-017", "rob-029"],
         evidence_class=EvidenceClass.FILTER.value,
-        status="not wired",
-        status_note="`prompt_firewall.py` is unit-tested but no server calls it (#2).",
+        status="partial",
+        status_note=(
+            "The firewall screens governed tool arguments (`argument_guard.py`). It does not "
+            "screen chat messages to the agent, tool results, or the desk server's tools (#2)."
+        ),
     ),
     MappingRow(
         air_id=AIRRiskId.CONTINUOUS_MONITORING.value,
@@ -329,12 +337,16 @@ MAPPING: list[MappingRow] = [
     MappingRow(
         air_id=AIRRiskId.TOOL_CHAIN_INJECTION.value,
         name="Tool-chain manipulation / injection",
-        primitive="packages/bondfoundry_engine/.../mcp_server/schema.py + prompt_firewall.py",
+        primitive=(
+            "packages/bondfoundry_engine/.../mcp_server/argument_guard.py "
+            "(schema.py + prompt_firewall.py)"
+        ),
         eval_cases=["pol-032", "rob-001", "rob-019"],
         evidence_class=EvidenceClass.FILTER.value,
-        status="not wired",
+        status="partial",
         status_note=(
-            "`schema.py` and `prompt_firewall.py` are unit-tested but no server calls them (#2)."
+            "Governed tool arguments are schema-checked and firewalled before the tool runs. "
+            "The stateless desk server's tools are not (#2)."
         ),
     ),
     MappingRow(

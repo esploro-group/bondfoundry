@@ -305,6 +305,28 @@ yield ... and its CS01 on 10mm", called `bond_spreads` (41.2621 bp for both, sin
 benchmark is flat) and `bond_risk` at the bond's own yield of 4.512621% (CS01 6,763.11 USD
 per bp), and tabulated each figure with the tool it came from.
 
+## Checking the skills
+
+Does the plugin load the right skill for a request, and does that skill decline to make up a
+market? `evals/skills/battery.yaml` holds the prompts and what each one must do, and
+`scripts/eval_skill_behaviours.py` runs them against a real session:
+
+```sh
+uv run python scripts/eval_skill_behaviours.py --model <model>
+```
+
+Each case starts `claude -p --plugin-dir .` in an empty directory with `--allowedTools
+"Skill,mcp__plugin_bondfoundry_bondfoundry__*"` — only the Skill and BondFoundry MCP tools are
+granted — and the script reads the skill it loaded, the BondFoundry tool calls and the final
+answer from the stream-json output. The battery covers the three skills on matching requests, a
+request with no market data (a question, not a made-up curve), a trade above the materiality
+threshold (`RequireHumanApproval`, the verbatim `rule_text` and its `rule_source`) and an MNPI
+tip (`MNPI suspected: yes`, nothing priced).
+
+It needs `claude` with an API key and `bondfoundry-mcp` on `PATH` (see
+[Install BondFoundry](#install-bondfoundry)), so it is a manual job, not part of CI. The
+results of the last run, and the model they came from, are in `evals/skills/RESULTS.md`.
+
 ## Troubleshooting
 
 | Symptom | Fix |
@@ -313,5 +335,4 @@ per bp), and tabulated each figure with the tool it came from.
 | `ImportError: ... requires that the Python 'greenlet' library is installed` | An install from before the `sqlalchemy[asyncio]` fix. Run `uv tool install --reinstall 'git+https://github.com/esploro-group/bondfoundry#subdirectory=packages/bondfoundry_engine'`. |
 | `policy_source` is `built-in defaults` | The server found no `config/policy.yaml` in its working directory. Set `BONDFOUNDRY_POLICY_FILE` to your policy file. |
 | Two `bondfoundry` servers inside a clone | The repository's root `.mcp.json` is the plugin's server, so a Claude Code session started inside a clone with the plugin installed can offer it twice. Decline the project server or disable one in `/mcp`. |
-| `--quantlib` cross-check differs from the built-in price | Known for flat yields on bonds longer than a year ([#10](https://github.com/esploro-group/bondfoundry/issues/10)). |
 | You want the governed tools | Set `DATABASE_URL` and `BONDFOUNDRY_ACTOR_ID=llm:<your-agent>` (see [Governed MCP server](#governed-mcp-server)) to enable `bondfoundry-governed`, or run `bondfoundry-mcp --mode governed --transport stdio` directly as in [`mcp/README.md`](https://github.com/esploro-group/bondfoundry/blob/main/mcp/README.md#streamable-http). Keep the HTTP transport on loopback until [#1](https://github.com/esploro-group/bondfoundry/issues/1) is fixed. |

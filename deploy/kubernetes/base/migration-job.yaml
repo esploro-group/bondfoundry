@@ -30,6 +30,8 @@ spec:
         - name: bondfoundry-secrets
           mountPath: /run/secrets/bondfoundry
           readOnly: true
+        - name: tmp
+          mountPath: /tmp
         resources:
           limits:
             cpu: 500m
@@ -40,10 +42,19 @@ spec:
         securityContext:
           runAsNonRoot: true
           runAsUser: 1000
+          runAsGroup: 1000
           readOnlyRootFilesystem: true
           allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
       securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       volumes:
       - name: bondfoundry-secrets
         secret:
@@ -52,3 +63,7 @@ spec:
           items:
           - key: DATABASE_URL
             path: DATABASE_URL
+      # The root filesystem is read-only; /tmp is the only writable path.
+      - name: tmp
+        emptyDir:
+          sizeLimit: 64Mi

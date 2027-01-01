@@ -15,9 +15,14 @@ in the repo for the full template, and the
 - `BONDFOUNDRY_MATERIALITY_USD` — global T2 threshold (overridable
   per portfolio).
 - `BONDFOUNDRY_PROMPT_FIREWALL_MODE` —
-  `off` / `detect` / `detect-and-sanitise` / `block`. Read by
-  `prompt_firewall.py`, which no server calls yet (#2), so this has no
-  effect today.
+  `off` / `detect` / `detect-and-sanitise` / `block` (default
+  `detect-and-sanitise`; an unknown value means `block`). The governed MCP
+  server runs every tool call's string arguments through the firewall before
+  the tool runs. Tool arguments are never rewritten, so a match under
+  `detect-and-sanitise` or `block` refuses the call and writes a
+  `PROMPT_INJECTION_BLOCKED` audit row; `detect` writes a
+  `PROMPT_INJECTION_SUSPECTED` row and lets the call through; `off` skips
+  the firewall. Argument-schema validation always runs.
 
 ## Secrets handling
 

@@ -39,6 +39,6 @@ pull-request branch; a maintainer performs the post-merge tagging steps below.
 Always document whether the release adds database migrations and the safe order for applying
 them. Back up PostgreSQL before upgrading; apply the engine's Alembic migrations before
 rolling out services. Docker Compose uses its one-shot `migrate` service. Kubernetes
-deployments must run `deploy/kubernetes/migration-job.yaml` and wait for the Job to complete
+deployments must run `deploy/kubernetes/base/migration-job.yaml` and wait for the Job to complete
 before rollout. Call out renamed or newly required environment variables and any curve or
 data re-ingestion needed by the release.

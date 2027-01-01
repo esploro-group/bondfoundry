@@ -55,7 +55,7 @@ from the target release before starting the new services.
 - **Docker Compose.** The one-shot `migrate` service in `docker-compose.yml` runs
   `alembic -c packages/bondfoundry_engine/alembic.ini upgrade head` and then
   `bondfoundry-seed` to populate demo data. The REST and MCP services wait for it to succeed.
-- **Kubernetes.** Run `deploy/kubernetes/migration-job.yaml` separately from the
+- **Kubernetes.** Run `deploy/kubernetes/base/migration-job.yaml` separately from the
   base Kustomize deployment. The Job runs `alembic upgrade head`. If using the
   engine image, set the container's working directory to `/app/packages/bondfoundry_engine`
   so Alembic finds `alembic.ini`. Wait for `bondfoundry-migration` to complete before rollout.

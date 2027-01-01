@@ -31,6 +31,8 @@ _AUDIT_TO_KIND: dict[str, NotificationKind] = {
     "POLICY_VIOLATION": NotificationKind.POLICY_VIOLATION,
     "RATE_LIMIT_EXCEEDED": NotificationKind.RATE_LIMIT_EXCEEDED,
     "PROMPT_INJECTION_SUSPECTED": NotificationKind.PROMPT_INJECTION_SUSPECTED,
+    # The engine's argument guard refused a governed tool call (AIR-PREV-19).
+    "PROMPT_INJECTION_BLOCKED": NotificationKind.PROMPT_INJECTION_SUSPECTED,
     "CREDENTIAL_SCRUB": NotificationKind.CREDENTIAL_SCRUB,
     "SCHEMA_VIOLATION": NotificationKind.SCHEMA_VIOLATION,
 }

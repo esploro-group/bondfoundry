@@ -22,7 +22,8 @@ It is shipped as a separate package because adopters with strict data-egress rul
 | `POLICY_VIOLATION` | Policy gate denied an action (configurable severity). |
 | `T3_SECOND_APPROVAL` | Dual-HITL is waiting for the second manager. |
 | `RATE_LIMIT_EXCEEDED` | Per-actor or per-tenant cap hit. |
-| `PROMPT_INJECTION_SUSPECTED` | Prompt firewall flagged a request. |
+| `PROMPT_INJECTION_SUSPECTED` | Prompt firewall flagged or refused a governed tool call. |
+| `SCHEMA_VIOLATION` | A governed tool call's arguments failed the tool's input schema and were refused. |
 
 ## Install
 

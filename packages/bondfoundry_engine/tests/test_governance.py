@@ -132,27 +132,31 @@ def test_schema_rejects_extra_field() -> None:
         )
 
 
-def test_schema_create_trade_requires_rationale_and_citations() -> None:
+def test_schema_create_trade_rejects_blank_rationale_and_unknown_citations() -> None:
+    base = {
+        "portfolio_id": "demo:treasury",
+        "isin": "US10YT3Y2034",
+        "side": "BUY",
+        "quantity": "1000",
+        "price": "99.5",
+        "trade_date": "2026-05-28",
+    }
+    validate_args("create_trade", base)
     with pytest.raises(SchemaViolation):
-        validate_args(
-            "create_trade",
-            {
-                "portfolio_id": "demo:treasury",
-                "isin": "US10YT3Y2034",
-                "side": "BUY",
-                "quantity": "1000",
-                "price": "99.5",
-                "trade_date": "2026-05-28",
-                "rationale": "ok",
-                "citations": [],
-            },
-        )
+        validate_args("create_trade", {**base, "rationale": ""})
+    # ``create_trade`` has no citations argument, so the schema refuses one.
+    with pytest.raises(SchemaViolation):
+        validate_args("create_trade", {**base, "citations": ["https://example.com/policy"]})
 
 
 def test_schema_coverage_lists_missing_schemas() -> None:
-    missing = tools_missing_schemas(["price_bond", "purge_trades"])
-    assert "purge_trades" in missing
-    assert "price_bond" not in missing
+    missing = tools_missing_schemas(["price_bond", "purge_trades", "not_a_tool"])
+    assert missing == ["not_a_tool"]
+
+
+def test_schema_refuses_tool_without_schema() -> None:
+    with pytest.raises(SchemaViolation, match="no input schema"):
+        validate_args("not_a_tool", {})
 
 
 # ---- citations ----

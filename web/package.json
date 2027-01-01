@@ -11,19 +11,18 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "dompurify": "^3.1.6",
-    "marked": "^14.1.2",
-    "pinia": "^2.2.4",
+    "pinia": "^4.1.1",
     "vue": "^3.5.10",
-    "vue-router": "^4.4.5"
+    "vue-router": "^5.7.7"
   },
   "devDependencies": {
-    "@vitejs/plugin-vue": "^5.1.4",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@vitejs/plugin-vue": "^6.1.1",
     "autoprefixer": "^10.4.20",
     "postcss": "^8.4.47",
-    "tailwindcss": "^3.4.13",
+    "tailwindcss": "^4.3.5",
     "typescript": "~5.6.0",
-    "vite": "^5.4.8",
+    "vite": "^8.4.2",
     "vitest": "^2.1.2",
     "vue-tsc": "^2.1.6"
   }

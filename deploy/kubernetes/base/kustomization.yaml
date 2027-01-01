@@ -17,9 +17,11 @@ resources:
   - networkpolicy.yaml
   - pdb.yaml
 
-commonLabels:
-  app.kubernetes.io/managed-by: kustomize
-  app.kubernetes.io/version: "0.1.0"
+labels:
+  - pairs:
+      app.kubernetes.io/managed-by: kustomize
+      app.kubernetes.io/version: "0.1.0"
+    includeSelectors: true
 
 images:
   - name: bondfoundry/api

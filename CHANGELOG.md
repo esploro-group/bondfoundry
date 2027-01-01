@@ -7,6 +7,7 @@ Notable changes to BondFoundry. The format follows
 
 ### Added
 
+- Skill-behaviour battery for the Claude Code plugin: `evals/skills/battery.yaml` (12 prompts covering skill choice, no market data, the policy gate and MNPI) and `scripts/eval_skill_behaviours.py`, which runs each case with `claude -p --plugin-dir .` (`--allowedTools` only), scores the skill, tool calls and answer, and writes JSONL; unit tests in `scripts/ci/test_eval_skill_behaviours.py`; documented in `documentation/integrations/agent-harnesses.md` as a manual job (#118).
 - Desk risk, scenario and shift-ladder results include `settlement_date`, as price results already do (#286).
 - Optional `unadjusted_accrual=True` on `QuantLibBondPricingEngine.price_bond` uses contractual coupon boundaries and Modified Following payments. The default is unchanged (#271).
 - QuantLib parity test for the fixed-rate bond in QuantLib-SWIG's `bonds.py` example, under `packages/bondfoundry_engine/tests/parity/quantlib_examples/`; the parity doc now says which tolerance rows are tested (#271).
@@ -48,6 +49,17 @@ Notable changes to BondFoundry. The format follows
 
 ### Changed
 
+- The copyright holder in `LICENSE`, the package `LICENSE` files and the docs footer is now Skelf Research Limited and the BondFoundry contributors.
+- The engine, agent and MCP images are two-stage builds whose runtime stage has no `uv` or `pip`, and they all run as UID/GID 1000 (the MCP image moves from UID 10001). `docker-compose.yml` runs every BondFoundry service with a read-only root filesystem, a `/tmp` tmpfs, no capabilities and `no-new-privileges`; the Kubernetes manifests add a `/tmp` `emptyDir`, `runAsGroup` and the `RuntimeDefault` seccomp profile; CI checks that every image, `mcp` and `worker` included, has a non-root default user (#59).
+- Web UI moves to Vite 8.4 and `@vitejs/plugin-vue` 6.1, upgraded together
+  for compatible peer dependencies (#332).
+- Web UI moves to Tailwind CSS 4.3, configured CSS-first (`@theme` in `web/src/style.css`) with
+  `@tailwindcss/postcss`; the v3 `rounded` utility becomes `rounded-sm` in the templates where
+  Tailwind 4 renamed the scale (#332).
+- Web UI moves to `pinia` 4.1 and `vue-router` 5.7, upgraded together; no `web/src` API
+  changes were needed (#332).
+- Web UI moves `marked` to 18.4. Nothing in the app imports `marked` or `dompurify` (the chat renders message text, not HTML), so there are no code changes and the bundle is byte-identical (#332).
+- Web UI drops the unused `marked` and `dompurify` dependencies: nothing in the app imports them and chat renders text, not HTML, so the bundle is unchanged (#332).
 - The curve rate lookup and mock curve generation routes resolve the caller through `ActorDep`, like the other curve routes, and a test checks every curve route does.
 - README quickstart pins the valuation date so the example prices are reproducible, marks the Claude Code step optional, and says the policy check is a dry run ([#255](https://github.com/esploro-group/bondfoundry/issues/255)).
 - The engine, worker and agent images run as UID/GID 1000 and the web image as unprivileged
@@ -64,6 +76,14 @@ Notable changes to BondFoundry. The format follows
 
 ### Fixed
 
+- Desk analytics module notes now describe per-currency settlement lag and holiday calendar (USD T+1, EUR T+2), the `settlement_date` override, and that currencies outside the conventions table need an explicit date, instead of the stale T+2-weekdays/no-holiday-calendar wording (#350).
+- Move base Kubernetes manifests into `deploy/kubernetes/base/`, replace deprecated `commonLabels` with `labels` (`includeSelectors: true`), fix overlay `configMapGenerator` namespace matching and production migration-job reference, and verify base and overlays in CI with `kubectl kustomize` ([#357](https://github.com/esploro-group/bondfoundry/issues/357)).
+- The desk QuantLib cross-check prices bonds longer than a year with a flat yield, instead of returning "time is past max curve time" (#10).
+- bondfoundry-notifications decodes the `framework_ref` and `request_payload` JSONB columns, so Slack and Teams messages render without an `AttributeError` (#311).
+- bondfoundry-fix-acceptor rejects a zero, negative or non-finite approval poll interval and a bad port value with a clear error (#290).
+- bondfoundry-eval records a failed or timed-out request as a failed case and still writes the report, instead of aborting the whole run (#315).
+- The position summary and position detail endpoints return 422 for a badly formed as_of date, instead of 500 (#320).
+- `bondfoundry-finos coverage` and `catalog-coverage` reject non-finite or out-of-range `--threshold` values. Negative values and NaN can no longer pass the coverage gate (#321).
 - GET /api/v1/curves/ applies every filter it accepts (currency, date_from, date_to, source) together with offset, instead of silently ignoring some of them (#316).
 - The bondfoundry-notifications README example for registering a channel and dispatching an event now runs against the current API (#312).
 
@@ -220,9 +240,11 @@ Notable changes to BondFoundry. The format follows
 - `validate_new_order_single` checks that `Symbol (55)` is a well-formed ISIN with a valid
   Luhn check digit instead of only a 12-character string
   ([#247](https://github.com/esploro-group/bondfoundry/issues/247)).
+- StaticCSVCurveProvider raises an error naming the file and line for a bad row, instead of logging and dropping every curve in the file(#284)
 
 ### Security
 
+- Governed MCP tool calls are checked before they run (AIR-PREV-19): `mcp_server/argument_guard.py` validates the raw arguments against the tool's schema in `schema.py` (now one strict schema per governed tool; a tool without one is refused) and runs every string argument through `prompt_firewall.py`. A refused call writes a hash-chained `SCHEMA_VIOLATION` or `PROMPT_INJECTION_BLOCKED` audit row and returns a tool error with the refusal envelope; the handler and the policy gate never run. A firewall match refuses the call under the default `detect-and-sanitise` mode and under `block`; `detect` writes `PROMPT_INJECTION_SUSPECTED` and lets it through; an unknown mode means `block`. Migration `015_argument_guard_events` adds the three event types. The `create_trade` and `delete_instrument` schemas no longer require a `citations` argument the tools do not take. The FINOS mapping marks AIR-PREV-19 wired and AIR-SEC-10 and AIR-SEC-25 partial (#2).
 - Every secret (`DATABASE_URL`, `BONDFOUNDRY_SESSION_SECRET`, `BONDFOUNDRY_ENVELOPE_SECRET`,
   `BONDFOUNDRY_OIDC_CLIENT_SECRET`, `ANTHROPIC_API_KEY`, `BONDFOUNDRY_NOTIFICATIONS_KEY`)
   can be read from a mounted file named by `<NAME>_FILE`; the file wins when both are set,
