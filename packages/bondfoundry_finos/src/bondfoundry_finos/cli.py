@@ -758,8 +758,18 @@ def _load_audit_rows(path: str) -> list[dict[str, Any]]:
     type=click.Path(exists=True, dir_okay=False),
     help="Exported audit_events rows (JSON array or JSONL). Postgres input is not supported yet.",
 )
-@click.option("--from", "date_from", default="1970-01-01", help="Start timestamp (UTC ISO date).")
-@click.option("--to", "date_to", default=None, help="End timestamp (inclusive).")
+@click.option(
+    "--from",
+    "date_from",
+    default="1970-01-01",
+    help="Start timestamp (UTC ISO date or datetime; date-only starts at 00:00:00 UTC).",
+)
+@click.option(
+    "--to",
+    "date_to",
+    default=None,
+    help="End timestamp inclusive (UTC); a date-only value includes the full day through 23:59:59.999999 UTC.",
+)
 @click.option("--format", "fmt", type=click.Choice(["markdown", "csv", "json"]), default="markdown")
 @click.option("--out", type=click.Path(), help="Write report to file instead of stdout.")
 def policy_diff(
@@ -778,35 +788,32 @@ def policy_diff(
     `role_for_portfolio` as `not_replayable`, never guessed.
     Postgres input is not supported yet; pass an exported file. A row policy
     hash that differs from the candidate policy hash is noted, not an error.
+    `--from` and `--to` select which rows appear in the report and counts;
+    earlier rows still feed the rolling 24-hour ledger so pre-window T2
+    notional is not lost for split-trade thresholds. A date-only `--to`
+    covers the whole UTC day.
     """
     from datetime import UTC as _UTC
     from datetime import datetime as _dt
+    from datetime import time as _time
 
     from bondfoundry_policy import load_policy_config
     from bondfoundry_policy.replay import render_csv, render_markdown, replay_audit_rows
 
     rows = _load_audit_rows(input_path)
-    if date_to is None:
-        date_to = "9999-12-31T23:59:59Z"
     lo = _dt.fromisoformat(date_from.replace("Z", "+00:00"))
-    hi = _dt.fromisoformat(date_to.replace("Z", "+00:00"))
     lo = lo if lo.tzinfo is not None else lo.replace(tzinfo=_UTC)
-    hi = hi if hi.tzinfo is not None else hi.replace(tzinfo=_UTC)
-
-    filtered: list[dict[str, Any]] = []
-    for r in rows:
-        raw_ts = r["ts"]
-        ts_dt = (
-            raw_ts
-            if isinstance(raw_ts, _dt)
-            else _dt.fromisoformat(str(raw_ts).replace("Z", "+00:00"))
-        )
-        ts_dt = ts_dt if ts_dt.tzinfo is not None else ts_dt.replace(tzinfo=_UTC)
-        if lo <= ts_dt <= hi:
-            filtered.append(r)
+    hi: _dt | None = None
+    if date_to is not None:
+        hi = _dt.fromisoformat(date_to.replace("Z", "+00:00"))
+        hi = hi if hi.tzinfo is not None else hi.replace(tzinfo=_UTC)
+        if len(date_to.strip()) == 10:
+            hi = _dt.combine(hi.date(), _time.max, tzinfo=hi.tzinfo)
+    if hi is not None and lo > hi:
+        raise click.UsageError("--from must be earlier than or equal to --to")
 
     candidate_cfg = load_policy_config(Path(policy_path))
-    report = replay_audit_rows(filtered, candidate_cfg)
+    report = replay_audit_rows(rows, candidate_cfg, window_start=lo, window_end=hi)
 
     if fmt == "markdown":
         text_out = render_markdown(report)
