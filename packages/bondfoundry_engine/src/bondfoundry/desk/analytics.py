@@ -47,6 +47,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..domain.entities import (
+    Cashflow,
     CashflowType,
     CurveDayCount,
     CurvePoint,
@@ -88,6 +89,22 @@ _risk_engine = BondRiskEngine(_pricing_engine, _cashflow_engine)
 # ---------------------------------------------------------------------------
 
 
+class CallPutEntry(BaseModel):
+    """One call or put date on a discrete exercise schedule."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    exercise_date: date = Field(description="Exercise date (YYYY-MM-DD).")
+    price: Decimal = Field(gt=0, description="Exercise price per 100 face.")
+    kind: Literal["american", "bermudan", "european", "make_whole"] = Field(
+        default="bermudan",
+        description=(
+            "Exercise style. American and make-whole calls are excluded from the "
+            "discrete workout scenarios used by yield-to-worst."
+        ),
+    )
+
+
 class BondTerms(BaseModel):
     """Static terms of a fixed-rate or zero-coupon bullet bond."""
 
@@ -118,11 +135,25 @@ class BondTerms(BaseModel):
     isin: str | None = Field(
         default=None, description="Optional identifier echoed back in results (any 12-char ISIN)."
     )
+    call_schedule: Sequence[CallPutEntry] | None = Field(
+        default=None,
+        description="Discrete call dates (Bermudan/European). Make-whole and American calls are not priced by discrete yield-to-worst.",
+    )
+    put_schedule: Sequence[CallPutEntry] | None = Field(
+        default=None,
+        description="Discrete put dates (Bermudan/European).",
+    )
 
     @model_validator(mode="after")
     def _check_dates(self) -> BondTerms:
         if self.issue_date is not None and self.issue_date >= self.maturity_date:
             raise ValueError("issue_date must be before maturity_date")
+        for entry in self.call_schedule or ():
+            if entry.exercise_date >= self.maturity_date:
+                raise ValueError("call date must be before maturity_date")
+        for entry in self.put_schedule or ():
+            if entry.exercise_date >= self.maturity_date:
+                raise ValueError("put date must be before maturity_date")
         return self
 
 
@@ -435,6 +466,178 @@ def yield_from_price(
         "accrued_interest": _q(accrued),
         "ytm_pct": _q(ytm * 100) if ytm is not None else None,
         "settlement_date": settle.isoformat(),
+        "model": MODEL_DESCRIPTION,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Callable / putable bonds: yield to worst (discrete workout scenarios)
+# ---------------------------------------------------------------------------
+
+# Exercise styles that a discrete date table cannot price as a workout scenario.
+_SKIPPED_KINDS = {"american", "make_whole"}
+
+
+def _workout_instrument(terms: BondTerms, valuation_date: date, workout_date: date) -> Instrument:
+    """Transient bullet instrument whose cashflows end at the workout date."""
+    base = build_instrument(terms, valuation_date)
+    return Instrument(
+        isin=base.isin,
+        issuer=base.issuer,
+        currency=base.currency,
+        instrument_type=base.instrument_type,
+        coupon=base.coupon,
+        frequency=base.frequency,
+        day_count=base.day_count,
+        issue_date=base.issue_date,
+        maturity_date=workout_date,
+        face_value=base.face_value,
+        deflation_floor=True,
+    )
+
+
+def _collect_workouts(
+    terms: BondTerms, settle: date
+) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """Bullet, call and put workout scenarios, plus entries skipped with a reason.
+
+    Workout prices are per 100 face; the bullet's principal repays at par (100).
+    """
+    workouts: list[dict[str, Any]] = [
+        {"type": "bullet", "date": terms.maturity_date, "price": Decimal("100")}
+    ]
+    skipped: list[dict[str, str]] = []
+
+    def _add(entries: Sequence[CallPutEntry] | None, exercise_type: str) -> None:
+        for entry in entries or ():
+            if entry.kind in _SKIPPED_KINDS:
+                skipped.append(
+                    {
+                        "date": entry.exercise_date.isoformat(),
+                        "type": exercise_type,
+                        "reason": f"{entry.kind} exercise is not covered by discrete yield-to-worst",
+                    }
+                )
+                continue
+            if entry.exercise_date <= settle:
+                skipped.append(
+                    {
+                        "date": entry.exercise_date.isoformat(),
+                        "type": exercise_type,
+                        "reason": "exercise date is on or before settlement",
+                    }
+                )
+                continue
+            workouts.append(
+                {"type": exercise_type, "date": entry.exercise_date, "price": entry.price}
+            )
+
+    _add(terms.call_schedule, "call")
+    _add(terms.put_schedule, "put")
+    return workouts, skipped
+
+
+def _workout_scenario_yield(
+    terms: BondTerms,
+    valuation_date: date,
+    settle: date,
+    clean_price: Decimal,
+    workout_type: str,
+    workout_date: date,
+    workout_price: Decimal,
+) -> Decimal | None:
+    """Yield to maturity for one workout scenario.
+
+    Coupons pay at par face; the principal repays at the exercise price. The
+    exercise price is per 100 face, so the principal is scaled by
+    ``face_value / 100``. The bullet scenario repays the face value unchanged.
+    """
+    winst = _workout_instrument(terms, valuation_date, workout_date)
+    cashflows = _cashflow_engine.generate_cashflows(winst, settle)
+    principal_scale = terms.face_value / Decimal("100")
+    priced: list[Cashflow] = [
+        Cashflow(
+            payment_date=cf.payment_date,
+            amount=(
+                workout_price * principal_scale
+                if cf.type == CashflowType.PRINCIPAL and workout_type != "bullet"
+                else cf.amount
+            ),
+            type=cf.type,
+        )
+        for cf in cashflows
+    ]
+    schedule = _pricing_engine._schedule(priced, settle, winst)
+    accrued = _cashflow_engine.calculate_accrued_interest(winst, settle)
+    return _pricing_engine._calculate_ytm(
+        winst, clean_price, settle, schedule=schedule, accrued=accrued
+    )
+
+
+def yield_to_worst(
+    terms: BondTerms,
+    clean_price: Decimal,
+    valuation_date: date,
+    settlement_date: date | None = None,
+) -> dict[str, Any]:
+    """Yield to worst over the bullet and call workout scenarios (per 100 face).
+
+    Takes the bond's clean market price (per 100) as input and solves each
+    workout yield from that price. For each scenario the bond is repriced as a
+    bullet ending on that exercise date, with the principal paid at the exercise
+    price; the worst case is the scenario with the lowest yield.
+
+    Put scenarios are kept in ``scenarios`` (reported as yield to put) but are
+    excluded from the worst-case minimum: the holder only exercises a put when
+    it helps them, so a put cannot lower the worst-case yield. A bond with no
+    schedule reports its bullet yield as yield to worst.
+    """
+    if not clean_price.is_finite() or clean_price <= 0:
+        raise ValueError("clean_price must be finite and positive")
+    settle = settlement_date or default_settlement(valuation_date, terms.currency)
+
+    workouts, skipped = _collect_workouts(terms, settle)
+    scenarios: list[dict[str, Any]] = []
+    for workout in workouts:
+        workout_date: date = workout["date"]
+        workout_price: Decimal = workout["price"]
+        workout_type: str = workout["type"]
+        ytm = _workout_scenario_yield(
+            terms, valuation_date, settle, clean_price, workout_type, workout_date, workout_price
+        )
+        scenarios.append(
+            {
+                "type": workout_type,
+                "date": workout_date.isoformat(),
+                "price": _q(workout_price),
+                "ytm_pct": _q(ytm * 100) if ytm is not None else None,
+                "selected": False,
+            }
+        )
+
+    # Puts never enter the worst-case minimum (see docstring).
+    converged = [
+        scenario
+        for scenario in scenarios
+        if scenario["ytm_pct"] is not None and scenario["type"] != "put"
+    ]
+    if not converged:
+        raise ValueError("yield to worst did not converge for any workout scenario")
+
+    worst = min(converged, key=lambda scenario: Decimal(scenario["ytm_pct"]))
+    worst["selected"] = True
+    return {
+        "isin": terms.isin,
+        "currency": terms.currency.upper(),
+        "valuation_date": valuation_date.isoformat(),
+        "settlement_date": settle.isoformat(),
+        "clean_price": _q(clean_price),
+        "ytw_pct": worst["ytm_pct"],
+        "workout_date": worst["date"],
+        "workout_type": worst["type"],
+        "workout_price": worst["price"],
+        "scenarios": scenarios,
+        "skipped": skipped,
         "model": MODEL_DESCRIPTION,
     }
 

@@ -7,6 +7,7 @@ Notable changes to BondFoundry. The format follows
 
 ### Added
 
+- Desk `yield_to_worst` over discrete bullet/call workout scenarios, taking the clean price (per 100) as input: optional discrete call schedule, one scenario per bullet/call workout repriced as a bullet ending on the exercise date with principal at the exercise price (scaled by `face_value / 100`); the worst case is the lowest scenario yield. Put schedules are reported as yield-to-put scenarios but excluded from the worst-case minimum. Bermudan/European calls enter the scenarios; American and make-whole calls are skipped with a reason. Callable/putable database model, REST schema, governed tooling, MCP exposure and OAS/effective duration remain for follow-up (#32).
 - Add `policy-diff` counterfactual replay CLI and pure replay module for exported audit rows (JSON/JSONL; Postgres input not supported yet) (#29).
 - `policy-diff` date-only `--to` now covers the full UTC day, and rows before `--from` replay into the 24-hour rolling ledger without appearing in the report or counts.
 - Record `role_for_portfolio` and `policy_sha256` in gate audit `request_payload` so future rows carry reconstructible policy-replay inputs (#29).
