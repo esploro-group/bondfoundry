@@ -200,6 +200,9 @@ async def enforce_as(
     payload.setdefault("tool", tool)
     payload.setdefault("portfolio_id", portfolio_id)
     payload.setdefault("notional_usd", str(notional_usd) if notional_usd else None)
+    # Reconstructible gate inputs for counterfactual policy replay (#29).
+    payload.setdefault("role_for_portfolio", role)
+    payload.setdefault("policy_sha256", config.policy_sha256)
 
     if isinstance(decision, Allow):
         await _add_chained(
