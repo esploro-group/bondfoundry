@@ -74,6 +74,8 @@ class DailyCostLedger:
     _lock: threading.Lock = field(default_factory=threading.Lock, init=False)
 
     def record(self, *, tenant_id: str, cost_usd: Decimal, day: str | None = None) -> bool:
+        if not cost_usd.is_finite() or cost_usd < 0:
+            raise ValueError("cost_usd must be a finite, non-negative amount")
         day = day or time.strftime("%Y-%m-%d", time.gmtime())
         key = (tenant_id, day)
         with self._lock:

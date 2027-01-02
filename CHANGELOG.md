@@ -5,6 +5,10 @@ Notable changes to BondFoundry. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `DailyCostLedger.record` now refuses negative and non-finite `cost_usd` values with `ValueError`, so a bad cost can no longer push the running total below zero or poison it with NaN ([#365](https://github.com/esploro-group/bondfoundry/issues/365)).
+
 ### Added
 
 - Skill-behaviour battery for the Claude Code plugin: `evals/skills/battery.yaml` (12 prompts covering skill choice, no market data, the policy gate and MNPI) and `scripts/eval_skill_behaviours.py`, which runs each case with `claude -p --plugin-dir .` (`--allowedTools` only), scores the skill, tool calls and answer, and writes JSONL; unit tests in `scripts/ci/test_eval_skill_behaviours.py`; documented in `documentation/integrations/agent-harnesses.md` as a manual job (#118).

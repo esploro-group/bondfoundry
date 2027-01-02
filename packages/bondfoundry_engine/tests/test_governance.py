@@ -65,6 +65,18 @@ def test_scrub_is_idempotent_on_clean_input() -> None:
     assert r.redacted == {"a": "hello", "b": 42, "c": ["world"]}
 
 
+def test_daily_cost_ledger_refuses_negative_and_non_finite_costs() -> None:
+    ledger = DailyCostLedger(cap_usd=Decimal("10"))
+    assert ledger.record(tenant_id="t1", cost_usd=Decimal("9")) is True
+    for bad in (Decimal("-100"), Decimal("NaN"), Decimal("Infinity")):
+        with pytest.raises(ValueError, match="cost_usd"):
+            ledger.record(tenant_id="t1", cost_usd=bad)
+        assert ledger.peek(tenant_id="t1") == Decimal("9")
+    assert ledger.record(tenant_id="t1", cost_usd=Decimal("0")) is True
+    assert ledger.peek(tenant_id="t1") == Decimal("9")
+
+
+
 # ---- prompt_firewall ----
 
 
