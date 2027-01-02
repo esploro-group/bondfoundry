@@ -7,6 +7,7 @@ Notable changes to BondFoundry. The format follows
 
 ### Added
 
+- Desk `yield_to_worst` over discrete bullet/call/put workout scenarios: `BondTerms.call_schedule` / `put_schedule` (Bermudan/European; American and make-whole calls are skipped with a reason), returning the workout date, type and price, plus per-scenario yields. Callable/putable database model, REST schema, MCP exposure and OAS/effective duration remain for follow-up (#32).
 - Add `policy-diff` counterfactual replay CLI and pure replay module for exported audit rows (JSON/JSONL; Postgres input not supported yet) (#29).
 - `policy-diff` date-only `--to` now covers the full UTC day, and rows before `--from` replay into the 24-hour rolling ledger without appearing in the report or counts.
 - Record `role_for_portfolio` and `policy_sha256` in gate audit `request_payload` so future rows carry reconstructible policy-replay inputs (#29).
