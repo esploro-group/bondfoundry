@@ -1,0 +1,6 @@
+name = "bond_day_count"
+version = "0.1.0"
+defaultTargets = ["BondDayCount"]
+
+[[lean_lib]]
+name = "BondDayCount"
