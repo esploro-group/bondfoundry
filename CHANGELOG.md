@@ -247,6 +247,13 @@ Notable changes to BondFoundry. The format follows
 
 ### Security
 
+- The web image's runtime stage moves from `nginxinc/nginx-unprivileged:1.31-alpine`, which
+  is no longer updated, to the maintained `nginx/nginx-unprivileged:1.31.11-alpine`, runs
+  `apk upgrade` for Alpine package fixes the upstream image lags on, and returns to user 101.
+  Both `Dockerfile.web` stages (this and `node:26.15.1-alpine`) are pinned by tag and digest.
+  A Trivy scan (`--severity CRITICAL,HIGH --ignore-unfixed`) of the built image goes from
+  1 CRITICAL and 32 HIGH to none. The port (8080), config paths and non-root behaviour are
+  unchanged ([#369](https://github.com/esploro-group/bondfoundry/issues/369)).
 - Governed MCP tool calls are checked before they run (AIR-PREV-19): `mcp_server/argument_guard.py` validates the raw arguments against the tool's schema in `schema.py` (now one strict schema per governed tool; a tool without one is refused) and runs every string argument through `prompt_firewall.py`. A refused call writes a hash-chained `SCHEMA_VIOLATION` or `PROMPT_INJECTION_BLOCKED` audit row and returns a tool error with the refusal envelope; the handler and the policy gate never run. A firewall match refuses the call under the default `detect-and-sanitise` mode and under `block`; `detect` writes `PROMPT_INJECTION_SUSPECTED` and lets it through; an unknown mode means `block`. Migration `015_argument_guard_events` adds the three event types. The `create_trade` and `delete_instrument` schemas no longer require a `citations` argument the tools do not take. The FINOS mapping marks AIR-PREV-19 wired and AIR-SEC-10 and AIR-SEC-25 partial (#2).
 - Every secret (`DATABASE_URL`, `BONDFOUNDRY_SESSION_SECRET`, `BONDFOUNDRY_ENVELOPE_SECRET`,
   `BONDFOUNDRY_OIDC_CLIENT_SECRET`, `ANTHROPIC_API_KEY`, `BONDFOUNDRY_NOTIFICATIONS_KEY`)

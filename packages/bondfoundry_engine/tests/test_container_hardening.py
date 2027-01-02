@@ -40,12 +40,24 @@ def _user(dockerfile: str) -> str | None:
 @pytest.mark.parametrize("dockerfile", ALL_IMAGES)
 def test_image_runs_as_numeric_non_root_user(dockerfile: str) -> None:
     if dockerfile == "Dockerfile.web":
-        # nginxinc/nginx-unprivileged sets USER 101 itself; the stage must not reset it.
-        assert "nginx-unprivileged" in _final_stage(dockerfile)[0]
-        assert _user(dockerfile) is None
+        # The stage switches to root for `apk upgrade`, then back to nginx/nginx-unprivileged's
+        # own user 101, which owns nginx's cache, PID and config paths.
+        assert "nginx/nginx-unprivileged:" in _final_stage(dockerfile)[0]
+        assert _user(dockerfile) == "101"
         return
     user = _user(dockerfile)
     assert user is not None and NUMERIC_NON_ROOT.match(user), f"{dockerfile}: USER {user!r}"
+
+
+def test_web_image_bases_are_maintained_and_pinned_by_digest() -> None:
+    # nginxinc/nginx-unprivileged stopped getting rebuilds; its last tags carry fixable
+    # CRITICAL/HIGH findings (#369). Pinning tag@digest lets Dependabot move both together.
+    lines = (REPO_ROOT / "Dockerfile.web").read_text().splitlines()
+    bases = [line.split()[1] for line in lines if line.upper().startswith("FROM ")]
+    assert len(bases) == 2
+    for base in bases:
+        assert not base.startswith("nginxinc/"), base
+        assert re.fullmatch(r"[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}", base), base
 
 
 @pytest.mark.parametrize("dockerfile", PYTHON_IMAGES)
