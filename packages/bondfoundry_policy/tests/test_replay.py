@@ -114,6 +114,33 @@ def test_split_trade_ledger_rebuilt_in_order_even_if_input_shuffled(tmp_path: Pa
     assert rep_sorted.changes[0].new_decision == "RequireHumanApproval"
 
 
+def test_replay_window_filters_report_but_keeps_prior_ledger_context(tmp_path: Path) -> None:
+    from datetime import UTC, datetime
+
+    cand_p = _policy(tmp_path, "1000000")
+    cfg = load_policy_config(cand_p)
+    r1 = _row(1, "2026-11-30T23:55:00Z", "600000", recorded="TOOL_INVOKE")
+    r2 = _row(2, "2026-12-01T00:05:00Z", "600000", recorded="TOOL_INVOKE")
+    r3 = _row(3, "2026-12-01T02:00:00Z", "600000", recorded="TOOL_INVOKE")
+    open_upper = replay_audit_rows(
+        [r3, r1, r2],
+        cfg,
+        window_start=datetime(2026, 12, 1, tzinfo=UTC),
+    )
+    assert [d.row_id for d in open_upper.items] == [2, 3]
+
+    bounded = replay_audit_rows(
+        [r3, r1, r2],
+        cfg,
+        window_start=datetime(2026, 12, 1, tzinfo=UTC),
+        window_end=datetime(2026, 12, 1, 1, 0, tzinfo=UTC),
+    )
+    assert [d.row_id for d in bounded.items] == [2]
+    assert bounded.counts["changed"] == 1
+    assert bounded.counts.get("unchanged", 0) == 0
+    assert bounded.changes[0].new_decision == "RequireHumanApproval"
+
+
 def test_rolling_window_uses_row_timestamps_not_wall_clock(tmp_path: Path) -> None:
     cand_p = _policy(tmp_path, "1000000")
     cfg = load_policy_config(cand_p)

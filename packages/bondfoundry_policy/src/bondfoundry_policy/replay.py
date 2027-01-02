@@ -316,6 +316,8 @@ def replay_audit_rows(
     candidate_config: PolicyConfig,
     *,
     base_config: PolicyConfig | None = None,
+    window_start: datetime | None = None,
+    window_end: datetime | None = None,
 ) -> ReplayReport:
     """Replay audit rows in chronological order and compare decisions.
 
@@ -324,6 +326,11 @@ def replay_audit_rows(
     and its decision is reported in ``base_decision``. Legacy rows without a
     recorded ``role_for_portfolio`` contribute T2 notional to the ledger whether
     or not they passed the historical role check (noted in the report).
+
+    When ``window_start`` / ``window_end`` are set, only rows inside that
+    inclusive window are added to report items and counters, but earlier rows
+    are still replayed into the rolling session ledgers first so pre-window
+    T2 notional (e.g. the last 24 hours) still feeds split-trade totals.
     """
     materialised: list[tuple[Mapping[str, Any], ReplayInput]] = []
     for entry in rows:
@@ -335,6 +342,11 @@ def replay_audit_rows(
     # Stable chronological sort: rows sharing a timestamp keep input order.
     materialised.sort(key=lambda pair: pair[1].ts)
 
+    if window_start is not None and window_start.tzinfo is None:
+        window_start = window_start.replace(tzinfo=UTC)
+    if window_end is not None and window_end.tzinfo is None:
+        window_end = window_end.replace(tzinfo=UTC)
+
     report = ReplayReport(
         base_policy_sha256=base_config.policy_sha256 if base_config else None,
         candidate_policy_sha256=candidate_config.policy_sha256,
@@ -343,12 +355,17 @@ def replay_audit_rows(
     base_store = _ReplayLedgerStore()
 
     for raw_row, item in materialised:
+        if window_end is not None and item.ts > window_end:
+            break
+        in_window = window_start is None or item.ts >= window_start
         if not _is_gate_row(raw_row, item):
-            report.counts["skipped"] += 1
+            if in_window:
+                report.counts["skipped"] += 1
             continue
         # A policy_sha256 mismatch is noted in the report, never raised as an error.
         if (
-            item.recorded_policy_sha256
+            in_window
+            and item.recorded_policy_sha256
             and candidate_config.policy_sha256
             and item.recorded_policy_sha256 != candidate_config.policy_sha256
         ):
@@ -365,6 +382,8 @@ def replay_audit_rows(
             )
             _resolve_tier(probe_op, candidate_config)
         except (KeyError, ValueError):
+            if not in_window:
+                continue
             report.counts["not_replayable"] += 1
             report.items.append(
                 DecisionDiff(
@@ -394,10 +413,14 @@ def replay_audit_rows(
         else:
             cand_label, cand_clause = "", None
             base_label = None
-            report.legacy_notional_rows += 1
+            if in_window:
+                report.legacy_notional_rows += 1
             _contribute_legacy_notional(item, candidate_config, cand_store)
             if base_config is not None:
                 _contribute_legacy_notional(item, base_config, base_store)
+
+        if not in_window:
+            continue
 
         if not item.has_role:
             status = "not_replayable"
