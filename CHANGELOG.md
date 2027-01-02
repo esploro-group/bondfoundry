@@ -5,6 +5,10 @@ Notable changes to BondFoundry. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The FIX acceptor rejects a NewOrderSingle whose SecurityID (48) differs from Symbol (55), whose SecurityIDSource (22) is not "4" (ISIN), or that sends only one of tags 48 and 22 ([#354](https://github.com/esploro-group/bondfoundry/issues/354)).
+
 ### Added
 
 - Skill-behaviour battery for the Claude Code plugin: `evals/skills/battery.yaml` (12 prompts covering skill choice, no market data, the policy gate and MNPI) and `scripts/eval_skill_behaviours.py`, which runs each case with `claude -p --plugin-dir .` (`--allowedTools` only), scores the skill, tool calls and answer, and writes JSONL; unit tests in `scripts/ci/test_eval_skill_behaviours.py`; documented in `documentation/integrations/agent-harnesses.md` as a manual job (#118).
