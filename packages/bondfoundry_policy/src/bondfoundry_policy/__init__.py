@@ -43,6 +43,17 @@ from bondfoundry_policy.gate import (
     RequireHumanApproval,
     evaluate,
 )
+from bondfoundry_policy.replay import (
+    DecisionDiff,
+    ReplayReport,
+    replay_audit_rows,
+)
+from bondfoundry_policy.replay import (
+    render_csv as replay_render_csv,
+)
+from bondfoundry_policy.replay import (
+    render_markdown as replay_render_markdown,
+)
 from bondfoundry_policy.thresholds import (
     SessionAggregateLedger,
     default_ledger,
@@ -69,6 +80,7 @@ __all__ = [
     "BlackoutEffect",
     "BlackoutWindow",
     "Decision",
+    "DecisionDiff",
     "Deny",
     "EvidenceClass",
     "FrameworkRef",
@@ -76,6 +88,7 @@ __all__ = [
     "PolicyClause",
     "PolicyConfig",
     "PolicyReason",
+    "ReplayReport",
     "RequireDualHumanApproval",
     "RequireHumanApproval",
     "SessionAggregateLedger",
@@ -88,6 +101,9 @@ __all__ = [
     "framework_ref_for",
     "is_signed_approval_envelope",
     "load_policy_config",
+    "replay_audit_rows",
+    "replay_render_csv",
+    "replay_render_markdown",
     "role_satisfies_tier",
     "set_default_ledger",
     "sign_envelope",

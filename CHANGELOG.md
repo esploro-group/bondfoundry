@@ -7,6 +7,7 @@ Notable changes to BondFoundry. The format follows
 
 ### Added
 
+- Add `policy-diff` counterfactual replay CLI and pure replay module for exported audit rows (JSON/JSONL; Postgres input not supported yet) (#29).
 - Record `role_for_portfolio` and `policy_sha256` in gate audit `request_payload` so future rows carry reconstructible policy-replay inputs (#29).
 - Skill-behaviour battery for the Claude Code plugin: `evals/skills/battery.yaml` (12 prompts covering skill choice, no market data, the policy gate and MNPI) and `scripts/eval_skill_behaviours.py`, which runs each case with `claude -p --plugin-dir .` (`--allowedTools` only), scores the skill, tool calls and answer, and writes JSONL; unit tests in `scripts/ci/test_eval_skill_behaviours.py`; documented in `documentation/integrations/agent-harnesses.md` as a manual job (#118).
 - Desk risk, scenario and shift-ladder results include `settlement_date`, as price results already do (#286).

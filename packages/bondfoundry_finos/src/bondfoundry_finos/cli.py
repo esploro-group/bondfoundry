@@ -725,3 +725,118 @@ def cross_framework(fmt: str) -> None:
 
 if __name__ == "__main__":  # pragma: no cover
     main()
+
+
+# ---- policy-diff (counterfactual replay) ---------------------------------
+
+
+def _load_audit_rows(path: str) -> list[dict[str, Any]]:
+    """Load exported audit rows from a JSON array or JSONL file."""
+    raw = Path(path).read_text(encoding="utf-8").strip()
+    if not raw:
+        return []
+    if raw.startswith("["):
+        data = json.loads(raw)
+        if not isinstance(data, list):
+            raise click.UsageError("audit export must be a JSON array of rows")
+        return data
+    return [json.loads(line) for line in raw.splitlines() if line.strip()]
+
+
+@main.command("policy-diff")
+@click.option(
+    "--policy",
+    "policy_path",
+    required=True,
+    type=click.Path(exists=True, dir_okay=False),
+    help="Candidate policy.yaml to replay past decisions against.",
+)
+@click.option(
+    "--input",
+    "input_path",
+    required=True,
+    type=click.Path(exists=True, dir_okay=False),
+    help="Exported audit_events rows (JSON array or JSONL). Postgres input is not supported yet.",
+)
+@click.option("--from", "date_from", default="1970-01-01", help="Start timestamp (UTC ISO date).")
+@click.option("--to", "date_to", default=None, help="End timestamp (inclusive).")
+@click.option("--format", "fmt", type=click.Choice(["markdown", "csv", "json"]), default="markdown")
+@click.option("--out", type=click.Path(), help="Write report to file instead of stdout.")
+def policy_diff(
+    policy_path: str,
+    input_path: str,
+    date_from: str,
+    date_to: str | None,
+    fmt: str,
+    out: str | None,
+) -> None:
+    """Replay exported audit rows under a candidate policy and report changed decisions.
+
+    Reads an exported audit chain file (JSON array or JSONL) so replay runs
+    offline with no database dependency. Rebuilds the session-aggregate ledger
+    in chronological order and reports legacy rows missing
+    `role_for_portfolio` as `not_replayable`, never guessed.
+    Postgres input is not supported yet; pass an exported file. A row policy
+    hash that differs from the candidate policy hash is noted, not an error.
+    """
+    from datetime import UTC as _UTC
+    from datetime import datetime as _dt
+
+    from bondfoundry_policy import load_policy_config
+    from bondfoundry_policy.replay import render_csv, render_markdown, replay_audit_rows
+
+    rows = _load_audit_rows(input_path)
+    if date_to is None:
+        date_to = "9999-12-31T23:59:59Z"
+    lo = _dt.fromisoformat(date_from.replace("Z", "+00:00"))
+    hi = _dt.fromisoformat(date_to.replace("Z", "+00:00"))
+    lo = lo if lo.tzinfo is not None else lo.replace(tzinfo=_UTC)
+    hi = hi if hi.tzinfo is not None else hi.replace(tzinfo=_UTC)
+
+    filtered: list[dict[str, Any]] = []
+    for r in rows:
+        raw_ts = r["ts"]
+        ts_dt = (
+            raw_ts
+            if isinstance(raw_ts, _dt)
+            else _dt.fromisoformat(str(raw_ts).replace("Z", "+00:00"))
+        )
+        ts_dt = ts_dt if ts_dt.tzinfo is not None else ts_dt.replace(tzinfo=_UTC)
+        if lo <= ts_dt <= hi:
+            filtered.append(r)
+
+    candidate_cfg = load_policy_config(Path(policy_path))
+    report = replay_audit_rows(filtered, candidate_cfg)
+
+    if fmt == "markdown":
+        text_out = render_markdown(report)
+    elif fmt == "csv":
+        text_out = render_csv(report)
+    else:
+        text_out = json.dumps(
+            {
+                "policy_sha256": report.candidate_policy_sha256,
+                "policy_hash_mismatch_rows": report.policy_hash_mismatch_rows,
+                "counts": dict(report.counts),
+                "changed_by_tool": dict(report.changed_by_tool),
+                "changed_by_portfolio": dict(report.changed_by_portfolio),
+                "changes": [
+                    {
+                        "row_id": d.row_id,
+                        "ts": d.ts.isoformat(),
+                        "tool": d.tool,
+                        "portfolio_id": d.portfolio_id,
+                        "old_decision": d.old_decision,
+                        "old_clause": d.old_clause,
+                        "new_decision": d.new_decision,
+                        "new_clause": d.new_clause,
+                    }
+                    for d in report.changes
+                ],
+            },
+            indent=2,
+        )
+    if out:
+        Path(out).write_text(text_out, encoding="utf-8")
+    else:
+        click.echo(text_out, nl=False)
