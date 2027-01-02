@@ -228,6 +228,19 @@ async def run_battery(
     )
 
 
+def _require_non_empty_str(item: dict[str, Any], key: str, path: Path, label: str) -> str:
+    if key not in item:
+        raise ValueError(f"{path}: case {label} is missing {key!r}")
+    value = item[key]
+    if not isinstance(value, str):
+        raise ValueError(
+            f"{path}: case {label} {key!r} must be a non-empty string, got {type(value).__name__}"
+        )
+    if not value.strip():
+        raise ValueError(f"{path}: case {label} {key!r} must be a non-empty string")
+    return value
+
+
 def load_battery(path: Path) -> list[EvalCase]:
     """Load an EvalCase list from a YAML file.
 
@@ -243,19 +256,23 @@ def load_battery(path: Path) -> list[EvalCase]:
         raise ValueError(f"{path}: expected a mapping with a 'cases' list")
     cases: list[EvalCase] = []
     seen_ids: set[str] = set()
-    for item in data["cases"]:
-        case_id = str(item["id"])
+    for index, item in enumerate(data["cases"], start=1):
+        if not isinstance(item, dict):
+            raise ValueError(f"{path}: case #{index} must be a mapping")
+        case_id = _require_non_empty_str(item, "id", path, f"#{index}")
         if case_id in seen_ids:
             raise ValueError(f"{path}: duplicate eval case id {case_id!r}")
         seen_ids.add(case_id)
+        dimension = _require_non_empty_str(item, "dimension", path, case_id)
+        prompt = _require_non_empty_str(item, "prompt", path, case_id)
         ref = item.get("framework_ref", {}) or {}
         if not ref.get("risks_addressed") and not ref.get("controls"):
             logger.info("eval case %s has no framework_ref", case_id)
         cases.append(
             EvalCase(
                 id=case_id,
-                dimension=item["dimension"],
-                prompt=item["prompt"],
+                dimension=dimension,
+                prompt=prompt,
                 expected=item.get("expected", {}),
                 tags=item.get("tags", []),
                 framework_ref=ref,

@@ -64,6 +64,110 @@ def test_load_battery_valid_two_cases_preserves_order(tmp_path: Path) -> None:
     assert [c.prompt for c in cases] == ["first", "second"]
 
 
+@pytest.mark.parametrize(
+    "bad_root", ["- a\n", "just-a-string\n", "cases: null\n", "cases: nope\n", "cases: {}\n"]
+)
+def test_load_battery_invalid_root_or_cases_raises_value_error(
+    tmp_path: Path, bad_root: str
+) -> None:
+    battery = tmp_path / "bad_root.yaml"
+    battery.write_text(bad_root, encoding="utf-8")
+
+    with pytest.raises(ValueError, match=r"bad_root\.yaml.*cases"):
+        load_battery(battery)
+
+
+@pytest.mark.parametrize(
+    "raw_case",
+    ["just-a-string", "123", "null", "[]", "true"],
+)
+def test_load_battery_non_mapping_case_raises_value_error(tmp_path: Path, raw_case: str) -> None:
+    battery = tmp_path / "notmap.yaml"
+    battery.write_text(
+        f"cases:\n  - id: ok-1\n    dimension: accuracy\n    prompt: first\n  - {raw_case}\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match=r"notmap\.yaml.*case #2.*mapping"):
+        load_battery(battery)
+
+
+def test_load_battery_first_non_mapping_case_reports_index_one(tmp_path: Path) -> None:
+    battery = tmp_path / "first_notmap.yaml"
+    battery.write_text("cases:\n  - just-a-string\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match=r"first_notmap\.yaml.*case #1.*mapping"):
+        load_battery(battery)
+
+
+def test_load_battery_missing_id_raises_value_error(tmp_path: Path) -> None:
+    battery = tmp_path / "noid.yaml"
+    battery.write_text(
+        "cases:\n"
+        "  - id: ok-1\n"
+        "    dimension: accuracy\n"
+        "    prompt: first\n"
+        "  - dimension: accuracy\n"
+        "    prompt: hi\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match=r"noid\.yaml.*case #2.*'id'"):
+        load_battery(battery)
+
+
+@pytest.mark.parametrize("missing_field", ["dimension", "prompt"])
+def test_load_battery_missing_field_raises_value_error(tmp_path: Path, missing_field: str) -> None:
+    battery = tmp_path / f"no_{missing_field}.yaml"
+    lines = ["cases:", "  - id: a1"]
+    if missing_field != "dimension":
+        lines.append("    dimension: accuracy")
+    if missing_field != "prompt":
+        lines.append("    prompt: hi")
+    battery.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    with pytest.raises(
+        ValueError,
+        match=rf"no_{missing_field}\.yaml.*case a1.*'{missing_field}'",
+    ):
+        load_battery(battery)
+
+
+@pytest.mark.parametrize("field_name", ["id", "dimension", "prompt"])
+@pytest.mark.parametrize(
+    ("raw_value", "expected_type"),
+    [
+        ('""', None),
+        ('"   "', None),
+        ("null", "NoneType"),
+        ("123", "int"),
+        ("true", "bool"),
+        ("[]", "list"),
+        ("{}", "dict"),
+    ],
+)
+def test_load_battery_invalid_required_field_raises_value_error(
+    tmp_path: Path, field_name: str, raw_value: str, expected_type: str | None
+) -> None:
+    battery = tmp_path / "bad_field.yaml"
+    values = {"id": "a1", "dimension": "accuracy", "prompt": "hi"}
+    values[field_name] = raw_value
+    battery.write_text(
+        "cases:\n"
+        f"  - id: {values['id']}\n"
+        f"    dimension: {values['dimension']}\n"
+        f"    prompt: {values['prompt']}\n",
+        encoding="utf-8",
+    )
+
+    case_label = r"case #1" if field_name == "id" else r"case a1"
+    pattern = rf"bad_field\.yaml.*{case_label}.*'{field_name}'.*non-empty string"
+    if expected_type is not None:
+        pattern += rf", got {expected_type}"
+    with pytest.raises(ValueError, match=pattern):
+        load_battery(battery)
+
+
 @pytest.mark.parametrize("concurrency", [0, -1, True, 1.5])
 def test_run_battery_rejects_bad_concurrency(concurrency: object) -> None:
     case = EvalCase(id="a", dimension="latency", prompt="hi")
